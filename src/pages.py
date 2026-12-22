@@ -3,9 +3,10 @@ import math
 import time
 from ctypes import wintypes
 
-from PySide6.QtCore import QObject, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QObject, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QBoxLayout,
     QComboBox,
     QFrame,
@@ -113,7 +114,57 @@ class ColorStop(QPushButton):
         self.setFixedSize(26, 26)
         self.setCursor(Qt.PointingHandCursor)
         self.setAccessibleName(tr("Цвет") + " " + self.colour.name().upper())
-        self.setToolTip(self.colour.name().upper() + " · " + tr("Нажми, чтобы изменить. Правая кнопка — убрать"))
+        self.setToolTip(self.colour.name().upper() + " · " + tr("Нажми, чтобы изменить. Перетащи, чтобы поменять местами. Правая кнопка — убрать"))
+
+    # Dragged along its row, a colour changes places with its neighbours.
+    ordered = Signal(bool)  # True: the hand let go
+    dots = ()  # all of the row, in their order
+    grip = None  # where the dot was taken
+    homes = None  # the places in the row, while it is dragged
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.grip = event.position().toPoint()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.grip is None or len(self.dots) < 2:
+            super().mouseMoveEvent(event)
+            return
+        if self.homes is None:
+            if abs(event.position().x() - self.grip.x()) < QApplication.startDragDistance():
+                super().mouseMoveEvent(event)
+                return
+            self.homes = [dot.pos() for dot in self.dots]
+            self.setDown(False)  # no click when it is let go
+            self.setCursor(Qt.ClosedHandCursor)
+            self.raise_()
+        x = self.mapToParent(event.position().toPoint()).x() - self.grip.x()
+        x = max(self.homes[0].x(), min(self.homes[-1].x(), x))
+        self.move(x, self.homes[0].y())
+        place = min(range(len(self.homes)), key=lambda n: abs(self.homes[n].x() - x))
+        if place != self.dots.index(self):
+            self.dots.remove(self)
+            self.dots.insert(place, self)
+            for dot, home in zip(self.dots, self.homes):
+                if dot is not self:
+                    dot.slide(home)
+            self.ordered.emit(False)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.grip = None
+            if self.homes is not None:
+                self.homes = None
+                self.ordered.emit(True)
+                return
+        super().mouseReleaseEvent(event)
+
+    def slide(self, home):
+        self.glide = QPropertyAnimation(self, b"pos", self)
+        self.glide.setDuration(120)
+        self.glide.setEndValue(home)
+        self.glide.start()
 
     def paintEvent(self, event):
         with QPainter(self) as painter:
@@ -879,8 +930,20 @@ class Effects(QWidget):
         caption = text("ЦВЕТА", "section")
         caption.setFixedWidth(76)
         row.addWidget(caption)
+        dots = []
+
+        def reorder(done):
+            order = [dot.colour.name() for dot in dots]
+            if done:  # the row is built anew, but not under the mouse event
+                QTimer.singleShot(0, lambda: self.set_stops(order))
+            else:
+                self.set_value("stops", order, save=False)  # seen on the keyboard at once
+
         for i, colour in enumerate(stops):
             b = ColorStop(colour)
+            b.dots = dots
+            b.ordered.connect(reorder)
+            dots.append(b)
             b.clicked.connect(lambda checked=False, k=i: self.edit_color(k))
             b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda pos, k=i: self.remove_color(k))

@@ -158,6 +158,59 @@ class WindowTests(unittest.TestCase):
         p.undo()
         self.assertEqual(self.names(), start)
 
+    def test_drag_a_colour(self):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+        from pages import ColorStop
+        e = self.w.effects
+        self.w.show()
+        e.select_mode(("pc", next(k for k, x in enumerate(fx.EFFECTS) if x.id == "gradient")))
+        e.set_stops(["#ff0000", "#00ff00", "#0000ff"])
+        self.app.processEvents()
+
+        def mouse(dot, kind, x, button=Qt.LeftButton):
+            """x: where the pointer is in the row."""
+            at = QPointF(x - dot.x(), 13)
+            held = Qt.NoButton if kind == QEvent.MouseButtonRelease else button
+            QApplication.sendEvent(dot, QMouseEvent(kind, at, dot.mapToGlobal(at), button, held, Qt.NoModifier))
+
+        def dots():
+            return next(d for d in e.settings.findChildren(ColorStop)).dots
+
+        with patch.object(e, "edit_color") as clicked:
+            first, second, third = dots()
+            start, end = first.x() + 13, third.x() + 13
+            mouse(first, QEvent.MouseButtonPress, start)
+            for x in range(start, end + 200, 7):
+                mouse(first, QEvent.MouseMove, x)
+            self.assertEqual(first.x(), end - 13)  # it does not leave the row
+            self.assertEqual(e.stops(), ["#00ff00", "#0000ff", "#ff0000"])  # seen before it is let go
+            mouse(first, QEvent.MouseButtonRelease, end)
+            self.app.processEvents()
+            self.assertEqual([d.colour.name() for d in dots()], ["#00ff00", "#0000ff", "#ff0000"])
+            clicked.assert_not_called()
+            self.assertTrue(e.save_timer.isActive())
+            # A shaky click is still a click.
+            dot = dots()[1]
+            mouse(dot, QEvent.MouseButtonPress, dot.x() + 13)
+            mouse(dot, QEvent.MouseMove, dot.x() + 15)
+            mouse(dot, QEvent.MouseButtonRelease, dot.x() + 15)
+            clicked.assert_called_once_with(1)
+        # In the constructor it is one step to undo.
+        self.w.open_mix([layers.layer("gradient", stops=["#ff0000", "#00ff00"])])
+        self.panel.note()
+        self.app.processEvents()
+        dot = dots()[1]
+        start = dot.x() + 13
+        mouse(dot, QEvent.MouseButtonPress, start)
+        for x in range(start, start - 60, -5):
+            mouse(dot, QEvent.MouseMove, x)
+        mouse(dot, QEvent.MouseButtonRelease, start - 60)
+        self.app.processEvents()
+        self.assertEqual(e.stops(), ["#00ff00", "#ff0000"])
+        self.w.undo()
+        self.assertEqual(e.stops(), ["#ff0000", "#00ff00"])
+
     def test_import(self):
         path = self.folder / "a.rainy"
         colors = ["#102030"] * 81
