@@ -1030,12 +1030,15 @@ static __attribute__((noinline)) u32 crc32(const u8 *d, u32 n) {
 /* The app limits parameters, but a mix is never trusted blindly. */
 static int valid(const Mix *m, u32 length) {
     if (length < sizeof(u32) + sizeof(Layer) || m->format != 1 || !m->count || m->count > LAYERS) return 0;
+    if (m->reserved || (m->flags & ~3u)) return 0;
     if (length != ((m->flags & 2) ? BLOB : 4 + m->count * sizeof(Layer))) return 0;
     for (int i = 0; i < m->count; i++) {
         const Layer *l = &m->layer[i];
         if (l->fx >= EFFECTS || l->blend > 4 || l->opacity > 100 || !l->colours || l->colours > 6
                 || !l->speed || l->speed > 10) return 0;
-        for (int n = 0; n < 7; n++) if (l->p[n] > limits[l->fx][n] * 4) return 0;
+        if ((l->mask[10] & 0xfe) || (l->fx == BREATH && !(m->flags & 2))) return 0;
+        for (int n = 0; n < 7; n++)
+            if (l->p[n] < minima[l->fx * 7 + n] || l->p[n] > limits[l->fx][n]) return 0;
         if ((l->fx == LAVA || l->fx == BOUNCE) && (!l->p[1] || l->p[1] > 8)) return 0;
         if ((l->fx == PLASMA || l->fx == RADAR) && !l->p[1]) return 0;
         if (l->fx == HEATMAP && l->p[0] > 10) return 0;
@@ -1044,7 +1047,7 @@ static int valid(const Mix *m, u32 length) {
 }
 
 static void load(void) {
-    Header h;
+    Header h = {0};
     flash_read(SECTOR, sizeof h, &h);
     if (h.magic != MAGIC || h.format != 1 || h.length > BLOB) return;
     flash_read(SECTOR + PAGE, h.length, &M.mix);
@@ -1062,12 +1065,20 @@ static void load(void) {
 }
 
 static void save(void) {
-    Header h, was;
+    Header h, was = {0};
     M.error = 2;
     M.saved = M.proved = 0;
     /* Only a blank sector or our own one is ever erased. */
     flash_read(SECTOR, sizeof was, &was);
-    if (was.magic != MAGIC && was.magic != ~0u) return;
+    M.received = 0;
+    if (was.magic == ~0u) {
+        /* A free header alone says nothing about the remaining 4080 bytes. */
+        for (u32 at = 0; at < 4096; at += PAGE) {
+            memset(M.upload, 0, PAGE);
+            flash_read(SECTOR + at, PAGE, M.upload);
+            for (u32 j = 0; j < PAGE; j++) if (M.upload[j] != 0xff) return;
+        }
+    } else if (was.magic != MAGIC || was.format != 1 || was.length > BLOB || was.length < 52) return;
     h.magic = MAGIC;
     h.crc = M.crc;
     h.length = M.length;
@@ -1075,19 +1086,30 @@ static void save(void) {
     h.format = 1;
     h.off[0] = h.off[1] = h.off[2] = h.off[3] = 0xff;
     flash_erase(SECTOR);
-    flash_write(SECTOR + PAGE, M.length, &M.mix);
+    /* Claim the sector before writing data. The trial flag stays unset until
+     * playback succeeds, so an interrupted save can be retried after reboot. */
     flash_write(SECTOR, sizeof h, &h);
+    memset(&was, 0, sizeof was);
     flash_read(SECTOR, sizeof was, &was);
+    for (u32 i = 0; i < sizeof h; i++) if (((u8 *)&was)[i] != ((u8 *)&h)[i]) return;
+    for (u32 at = 0; at < M.length; at += PAGE) {
+        u32 n = M.length - at;
+        flash_write(SECTOR + PAGE + at, n > PAGE ? PAGE : n, (u8 *)&M.mix + at);
+    }
+    memset(M.upload, 0, M.length);
     flash_read(SECTOR + PAGE, M.length, M.upload);
-    M.received = 0;
-    if (was.magic != MAGIC || was.crc != h.crc || was.off[0] != 0xff || crc32(M.upload, M.length) != h.crc) return;
+    if (crc32(M.upload, M.length) != h.crc) return;
     M.error = 0;
     M.saved = 1;
 }
 
-static void clear_flag(u32 n) {         /* flash bits can go to 0 without an erase */
+static int clear_flag(u32 n) {         /* flash bits can go to 0 without an erase */
     u8 zero[4] = {0, 0, 0, 0};
-    flash_write(SECTOR + __builtin_offsetof(Header, off) + n, 1, zero);
+    u32 addr = SECTOR + __builtin_offsetof(Header, off) + n;
+    flash_write(addr, 1, zero);
+    zero[0] = 0xff;
+    flash_read(addr, 1, zero);
+    return zero[0] == 0;
 }
 
 /* The program is gone or shows something else. The stored mix comes back. */
@@ -1095,10 +1117,10 @@ static void end_live(void) {
     u8 was = M.enabled, error = M.error;
     M.keep = M.run && M.shown;
     M.live = M.run = S->live = 0;
-    M.saved = M.length = 0;
+    M.saved = M.length = M.proved = M.error = 0;
     load();
     M.enabled = was && M.saved;     /* also one that has not proved itself yet */
-    M.error = error;
+    if (!M.error || (M.error == 3 && was)) M.error = error;
 }
 
 static void ready(void) {
@@ -1173,8 +1195,8 @@ static int turn(u32 now) {
     }
     work(now);
     if (!M.live && !M.proved && M.saved && M.shown && now - M.trial > PROOF) {
-        M.proved = 1;
-        clear_flag(1);
+        if (clear_flag(1)) M.proved = 1;
+        else { M.error = 2; M.saved = 0; }
     }
     return S->mixon = M.shown;
 }
@@ -1251,7 +1273,7 @@ int mix_packet(u8 *p) {
             save();
         }
     } else if (op == 61) {
-        if (M.saved && (M.enabled || M.error)) clear_flag(0);
+        if (M.saved && (M.enabled || M.error) && !clear_flag(0)) return 0xee;
         M.enabled = M.error = 0;
         if (!M.live) M.run = 0;
     } else if (op == 62) {

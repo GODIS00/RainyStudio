@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import time
 import zlib
 
@@ -24,7 +25,7 @@ STORE = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'RainyStudio' / 'f
 SITE = 'https://www.wobkey.com/pages/rainy_75_support'
 IMAGES = {
     'stock': patch.STOCK_SHA,
-    'v8': '449b08a04b347fc452e5d3504878c678b18e65092937a8f88bb953bed77b15cb',
+    'v8': '7690de804d8d42af730e39aebf07e1a50c0e627c1bdcbd6c078e900ebb489e5f',
 }
 # Checksums a keyboard may report. Anything else is left alone.
 KNOWN = {
@@ -38,7 +39,8 @@ KNOWN = {
     '57843a59': 'v6',
     'd8615b09': 'v7',
     'c9c6c46e': 'v8a',
-    '2f71aaf1': 'v8',
+    '2f71aaf1': 'v8-original',
+    '1f947630': 'v8',
     'db411892': 'studio',
 }
 
@@ -56,7 +58,8 @@ def places():
 def factory():
     for path in places():
         try:
-            data = path.read_bytes()
+            with path.open('rb') as src:
+                data = src.read(patch.STOCK_SIZE + 1)
         except OSError:
             continue
         if hashlib.sha256(data).hexdigest() == patch.STOCK_SHA:
@@ -67,19 +70,33 @@ def factory():
 def adopt(path):
     """Takes the factory image out of the official updater and keeps a copy."""
     path = Path(path)
-    data = patch.find(path.read_bytes()) if path.stat().st_size < 1 << 26 else None
+    with path.open('rb') as src:
+        raw = src.read(1 << 26)
+    data = patch.find(raw) if len(raw) < 1 << 26 else None
     if data is None:
         raise Missing('No factory V0111 in this file')
     STORE.mkdir(parents=True, exist_ok=True)
-    fresh = STORE / (STOCK + '.new')
-    fresh.write_bytes(data)
-    fresh.replace(STORE / STOCK)
+    with tempfile.NamedTemporaryFile(dir=STORE, delete=False) as f:
+        fresh = Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        except OSError:
+            f.close()
+            fresh.unlink(missing_ok=True)
+            raise
+    try:
+        fresh.replace(STORE / STOCK)
+    finally:
+        fresh.unlink(missing_ok=True)
 
 
 def image(key):
     data = factory()
     if key != 'stock':
-        data = patch.apply(data, (HERE / PATCH).read_bytes())
+        with (HERE / PATCH).open('rb') as src:
+            data = patch.apply(data, src.read(patch.MAX_PATCH + 1))
     if (hashlib.sha256(data).hexdigest() != IMAGES[key] or data[32:36] != b'KNLT'
         or len(data) != struct.unpack_from('<I',data,24)[0] or len(data)%16 != 4
         or (zlib.crc32(data[:-4]) ^ 0xffffffff) != int.from_bytes(data[-4:],'little')):
@@ -129,9 +146,9 @@ def packets(data):
 
 
 def update(target, progress=None, expected_current=None):
-    images = {key:image(key) for key in IMAGES}
-    stream = packets(images[target])
-    expected = images[target][-4:]
+    target_image = image(target)
+    stream = packets(target_image)
+    expected = target_image[-4:]
     with wired() as handle:
         current = query(handle)
         print('Current CRC:',current[::-1].hex(),'Target:',expected[::-1].hex(),flush=True)
@@ -157,7 +174,7 @@ def update(target, progress=None, expected_current=None):
                 print(index,'/',len(stream)-1,reply[:10].hex(),flush=True)
             if not reply and index==len(stream)-1:
                 break
-            if reply[:2]!=b'\x05\x02':
+            if len(reply) < 4 or reply[:2] != b'\x05\x02' or int.from_bytes(reply[2:4], 'little') > len(reply) - 4:
                 raise OSError(f'Unexpected ACK {index}: {reply[:12].hex()}')
             if reply[2:4]==b'\x03\0' and reply[5:6]==b'\xff' and reply[6:7]!=b'\0':
                 raise OSError(f'OTA error at {index}: {reply[:12].hex()}')

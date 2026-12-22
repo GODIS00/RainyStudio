@@ -196,10 +196,11 @@ class Connection(QObject):
             except (protocol.LinkError, OSError) as exc:
                 result = None
                 error = str(exc)
-            except (ValueError, RuntimeError) as exc:
+            except Exception as exc:
+                # Keep the queue alive and release the UI after unexpected device errors.
                 journal.LOG.exception("%s failed", action)
                 result = None
-                error = str(exc)
+                error = str(exc) or type(exc).__name__
             if action in ("animate", "mirror"):
                 time.sleep(max(0.0, started + self.PERIOD - time.monotonic()))
             with self.wake:
@@ -1034,7 +1035,7 @@ class Studio(QWidget):
         if self.library:
             remove = menu.addMenu(tr("Удалить профиль"))
             for name in self.library:
-                remove.addAction(name, lambda checked=False, n=name: self.remove_profile(n))
+                remove.addAction(name.replace("&", "&&"), lambda checked=False, n=name: self.remove_profile(n))
         menu.exec(QCursor.pos())
 
     def remove_profile(self, name):
@@ -1043,7 +1044,9 @@ class Studio(QWidget):
             == QMessageBox.StandardButton.Yes
         ):
             self.library.pop(name)
+            self.rules = {exe: profile for exe, profile in self.rules.items() if profile != name}
             self.rebuild_profiles()
+            self.automation.schedule()
             self.persist()
 
     def load_file(self):
@@ -1258,6 +1261,8 @@ class Studio(QWidget):
                 self.automation.schedule()
                 self.update_port()
             if not self.online:
+                if action in ("fn", "assign", "assign_knob", "restore_keys"):
+                    self.fn.busy(False)
                 self.fn.undo_pending = False
                 if action in ("animate", "play"):
                     self.effects.stop()

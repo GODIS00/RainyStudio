@@ -589,6 +589,24 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(restored.registered, old)
         restored.unbind()
 
+    def test_clear_shortcut_after_profile_deletion(self):
+        host = QWidget()
+        host.entries = {"My profile": None}
+        self.enterContext(patch("pages.ctypes.windll.user32"))
+        keys = pages.Hotkeys(host)
+        edit, action = keys.rows[0]
+        action.setCurrentIndex(action.findData("Профиль · My profile"))
+        edit.setKeySequence(QKeySequence("Ctrl+1"))
+        keys.save()
+        self.assertTrue(keys.registered)
+        host.entries.clear()
+        keys.refresh()
+        edit.clear()
+        keys.save()
+        self.assertFalse(keys.registered)
+        self.assertNotIn("My profile", keys.path.read_text("utf8"))
+        keys.unbind()
+
     def test_settings_sections(self):
         self.enterContext(patch.object(studio.Connection, "submit"))
         self.enterContext(patch.object(studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False))

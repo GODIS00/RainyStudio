@@ -89,7 +89,7 @@ class Board:
         assert 0x80000 <= data < 0xa0000, 'the flash is busy, data must be in RAM'
         for i, x in enumerate(cpu.mem_read(data, length)):
             # A page program wraps inside its 256 bytes, as the chip does.
-            assert address % 256 + length <= 256 or address % 256 == 0
+            assert address % 256 + length <= 256
             self.flash[address+i] &= x
         self.back()
 
@@ -386,6 +386,12 @@ def verify_mix():
     state = protocol.mix_status(board)
     assert state['enabled'] and not state['saved'] and state['error'] == 2
     assert board.flash[SECTOR:SECTOR+4] == b'DATA' and board.erased == 0
+    # Empty header but a non-empty tail is not a free sector.
+    board = Board()
+    board.flash[SECTOR + 4095] = 42
+    Player(items, board)
+    assert board.flash[SECTOR + 4095] == 42 and not board.erased
+    assert not protocol.mix_status(board)['saved']
     # Upper part of the image damaged: behaves as version 6.
     board = Board()
     board.cpu.mem_write(BASE + 0x21000, b'\0\0\0\0\1')

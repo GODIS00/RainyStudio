@@ -45,7 +45,7 @@ This repository does not contain Wobkey's firmware. It holds only our add-on, an
 
 1. Open the firmware section on the [Wobkey website](https://www.wobkey.com/pages/rainy_75_support) and download RGB Firmware for Standard/Pro. Do not run it.
 2. In the app open Settings → Firmware → Choose file… and pick the downloaded file.
-3. Accept the risk, click Rainy Studio V8 and keep the cable connected until the app confirms CRC `2f71aaf1`.
+3. Accept the risk, click Rainy Studio V8.1 and keep the cable connected until the app confirms CRC `1f947630`.
 
 An interrupted update can disable the keyboard. [Recovery over SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) needs a hardware programmer. The receiver keeps its own firmware.
 

@@ -36,7 +36,11 @@ class Device:
 
     def open_path(self, path):
         self.raw.open_path(path)
-        self.raw.set_nonblocking(1)
+        try:
+            self.raw.set_nonblocking(1)
+        except OSError:
+            self.raw.close()
+            raise
 
     def write(self, data):
         return self.raw.write(data)
@@ -120,7 +124,7 @@ def version(device, timeout=0.45):
         reply = bytes(device.read(32, max(1, int(1000 * (deadline - time.monotonic())))))
         if not reply:
             break
-        if reply[:3] == packet[:3] and reply[5:12] == packet[5:12] and reply[3] == 0xA7:
+        if len(reply) == 32 and reply[:3] == packet[:3] and reply[5:12] == packet[5:12] and reply[3] == 0xA7:
             return reply[12] if reply[4] in (0x10, 0x11) else 0
     return 0
 
@@ -482,6 +486,8 @@ class Link:
 
     def close(self):
         self.cached = None
+        self.mix = False
+        self.streamer.version = 0
         self.streamer.reset()
         self.stage.reset()
         if self.device is not None:
@@ -554,7 +560,11 @@ class Link:
         """Opens or revalidates the link. Returns (active, stock_label)."""
         if self.device is not None:
             try:
-                return self.hello(), None
+                active = self.hello()
+                if active is not None:
+                    return active, None
+                # Reclassify a stock reply instead of retaining old capabilities.
+                self.close()
             except (OSError, LinkError):
                 self.close()
         result = self.open()
@@ -717,7 +727,7 @@ class Link:
 LINK = Link()
 ACTIONS = (
     "animate", "probe", "send", "reset", "restore", "settings", "effects", "fn", "assign",
-    "battery", "mirror", "level", "restore_keys", "assign_knob", "color", "keep_mix", "play",
+    "battery", "mirror", "level", "restore_keys", "assign_knob", "color", "keep_mix", "play", "rest",
 )
 
 
@@ -733,7 +743,7 @@ def connect(action="probe", frame=None):
     except (OSError, LinkError) as first:
         LINK.close()
         # Writes that change persistent state are not repeated blindly.
-        if action in ("assign", "assign_knob", "effects", "level", "restore_keys", "color"):
+        if action in ("assign", "assign_knob", "effects", "level", "restore_keys", "color", "keep_mix") or (action == "reset" and frame == "stock"):
             raise
         try:
             return LINK.run(action, frame)

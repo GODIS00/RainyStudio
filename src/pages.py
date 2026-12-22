@@ -1155,6 +1155,7 @@ class KeysPage(QWidget):
 
     # -- data ------------------------------------------------------------------
     def read_backup(self):
+        self.backup_error = None
         try:
             from native import validate_layout
             data = read_json(self.backup_path, 65536)
@@ -1163,17 +1164,23 @@ class KeysPage(QWidget):
             validate_layout(backup, encoders or {0: (0, 0), 1: (0, 0)})
             backup["knobs"] = encoders
             return backup
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            pass
-        return None
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            # Never replace an unreadable original with an already remapped layout.
+            self.backup_error = str(exc) or type(exc).__name__
+            return None
 
     def save_backup(self):
+        if self.backup_error:
+            self.host.notify(f"{self.backup_path.name} · {self.backup_error}")
+            return
         data = {str(k): list(v) for k, v in self.backup.items() if k != "knobs"}
         data["knobs"] = {str(k): list(v) for k, v in self.backup.get("knobs", {}).items()}
         try:
             write_profile(self.backup_path, data)
-        except OSError:
-            pass
+        except OSError as exc:
+            self.host.notify(f"{self.backup_path.name} · {exc}")
 
     def default(self, layer, idx):
         if self.backup and layer in self.backup:
@@ -1656,10 +1663,12 @@ class Hotkeys(QWidget):
         for i, (edit, action) in enumerate(self.rows):
             seq = edit.keySequence()
             data.append([seq.toString(), action.currentData()])
+            if seq.isEmpty():
+                if not self.valid_action(action.currentData()):
+                    data[-1][1] = "Показать редактор"
+                continue
             if not self.valid_action(action.currentData()):
                 problems.append(str(i + 1))
-                continue
-            if seq.isEmpty():
                 continue
             combo = seq[0]
             code = combo.key()
