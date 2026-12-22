@@ -33,19 +33,27 @@ def initial():
 
 
 def checked(data):
-    if not isinstance(data, list) or not 1 <= len(data) <= LIMIT:
+    try:
+        return strict(data)
+    except ValueError:
         return initial()
+
+
+def strict(data):
+    """Layers from a file. ValueError when it is not a mix at all."""
+    if not isinstance(data, list) or not 1 <= len(data) <= LIMIT:
+        raise ValueError("Invalid layers")
     out = []
     for row in data:
         if not isinstance(row, dict) or not isinstance(row.get("effect"),str) or row["effect"] not in CATALOG:
-            return initial()
+            raise ValueError("Invalid layers")
         effect = CATALOG[row["effect"]]()
         keys = row.get("keys")
         if not isinstance(keys,list) or len(keys)>fx.N or any(type(k)!=int or k not in ALL for k in keys):
-            return initial()
+            raise ValueError("Invalid layers")
         params = row.get("params")
         if not isinstance(params,dict):
-            return initial()
+            raise ValueError("Invalid layers")
         values = {p.key:p.check(params[p.key]) for p in effect.params if p.key in params}
         colors = params.get("stops")
         if effect.palette and isinstance(colors,list) and 1 <= len(colors) <= 6 and all(

@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 import journal
+import looks
 import protocol
 from automation import Automation, RuleFrame, POWER_DEFAULTS
 from version import VERSION
@@ -310,6 +311,7 @@ class Studio(QWidget):
         self.assistant = Assistant(self)
         self.pages.addWidget(self.assistant)
         self.setup_frame()
+        self.setAcceptDrops(True)
         self.monitor.start()
         self.switch(0)
         # Keys pressed on the real keyboard press in on every board on screen.
@@ -326,8 +328,8 @@ class Studio(QWidget):
             ("Ctrl+Z", self.undo),
             ("Ctrl+Y", self.redo),
             ("Ctrl+Shift+Z", self.redo),
-            ("Ctrl+S", self.save_named),
-            ("Ctrl+O", self.load_file),
+            ("Ctrl+S", self.save_any),
+            ("Ctrl+O", self.open_any),
             ("Ctrl+Return", self.primary),
             ("Escape", lambda: self.board.select([])),
             ("Delete", self.clear_group),
@@ -732,10 +734,9 @@ class Studio(QWidget):
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
         self.tray.setToolTip("Rainy Studio")
         menu = QMenu(self)
-        menu.addAction(tr("Открыть редактор"), self.reveal)
-        menu.addAction(tr("Применить профиль"), self.send)
-        menu.addAction(tr("Выход"), self.quit_app)
+        menu.aboutToShow.connect(self.tray_menu)
         self.tray.setContextMenu(menu)
+        self.tray_menu()
         self.tray.activated.connect(
             lambda reason: (
                 self.reveal()
@@ -749,6 +750,40 @@ class Studio(QWidget):
         )
         if self.tray.isSystemTrayAvailable():
             self.tray.show()
+
+    stored = None  # the mixes in the keyboard (firmware V9): not asked for yet
+
+    def tray_menu(self):
+        """Made anew each time it opens: mixes and the language change meanwhile."""
+        import mix
+        from ready import MIXES
+
+        def entry(where, name, *call):
+            where.addAction(name.replace("&", "&&"), lambda checked=False: call[0](*call[1:]))
+
+        menu = self.tray.contextMenu()
+        for old in menu.findChildren(QMenu, options=Qt.FindDirectChildrenOnly):
+            old.deleteLater()
+        menu.clear()
+        entry(menu, tr("Открыть редактор"), self.reveal)
+        entry(menu, tr("Применить профиль"), self.send)
+        menu.addSeparator()
+        own = self.effects.layers.presets
+        mine = menu.addMenu(tr("Миксы"))
+        for name, items in own.items():
+            entry(mine, name, self.play_mix, items)
+        if own:
+            mine.addSeparator()
+        for name, items in MIXES.items():
+            entry(mine, tr(name), self.play_mix, items)
+        filled = [n for n, state in enumerate(self.stored or []) if state["filled"]]
+        if filled and self.online and protocol.LINK.streamer.version >= 9:
+            kept = menu.addMenu(tr("Миксы в клавиатуре"))
+            for n in filled:
+                entry(kept, f"{n + 1}   {mix.title(self.stored[n].get('blob'))}", self.choose_mix, n)
+        entry(menu, tr("Штатные эффекты"), self.stock)
+        menu.addSeparator()
+        entry(menu, tr("Выход"), self.quit_app)
 
     def change_language(self, index):
         import languages
@@ -764,9 +799,7 @@ class Studio(QWidget):
         page = self.settings_page
         for i, key in enumerate(("Не запускать", "Открывать главное окно", "Запускать в трее")):
             page.startup.setItemText(i, tr(key))
-        for action, key in zip(self.tray.contextMenu().actions(),
-                               ("Открыть редактор", "Применить профиль", "Выход")):
-            action.setText(tr(key))
+        self.tray_menu()
         note = getattr(self.effects.board, "note", "")
         self.effects.board.note = tr(reverse.get(note, note))
         self.effects.retranslate()
@@ -913,11 +946,29 @@ class Studio(QWidget):
         if self.pages.currentIndex() == 2:
             self.fn.undo_layout()
             return
+        if self.pages.currentIndex() == 0:
+            if self.building():
+                self.effects.layers.undo()
+            return
         if self.history:
             self.future.append(self.current())
             self.display(*self.history.pop())
 
+    def building(self):
+        """The constructor is on screen: the shortcuts are about its layers."""
+        return self.pages.currentIndex() == 0 and not self.effects.layers.isHidden()
+
+    def save_any(self):
+        self.effects.layers.save() if self.building() else self.save_named()
+
+    def open_any(self):
+        self.effects.layers.open_menu() if self.building() else self.load_file()
+
     def redo(self):
+        if self.pages.currentIndex() == 0:
+            if self.building():
+                self.effects.layers.redo()
+            return
         if self.future:
             self.history.append(self.current())
             self.display(*self.future.pop())
@@ -1057,6 +1108,9 @@ class Studio(QWidget):
         menu = QMenu(self)
         menu.addAction(tr("Импорт из JSON…"), self.load_file)
         menu.addAction(tr("Экспорт в JSON…"), self.export_file)
+        menu.addSeparator()
+        menu.addAction(tr("Импорт") + "  .rainy…", lambda: looks.load(self))
+        menu.addAction(tr("Экспорт") + "  .rainy…", lambda: looks.save(self))
         if self.library:
             remove = menu.addMenu(tr("Удалить профиль"))
             for name in self.library:
@@ -1244,6 +1298,40 @@ class Studio(QWidget):
         self.live_timer.stop()
         self.connection.submit("choose", n)
 
+    def open_mix(self, items):
+        """A mix from a file or a menu goes into the constructor. Ctrl+Z brings back what was there."""
+        self.switch(0)
+        self.effects.layers.show_items(items)
+        self.effects.select_mode(("pc", -1))
+        self.effects.layer_view(True)
+        self.effects.refresh()
+
+    def play_mix(self, items):
+        """The same, and the keyboard plays it."""
+        if self.updating or self.exiting or self.transfer.writing:
+            return
+        effects = self.effects
+        effects.layers.show_items(items)
+        self.resume_effect = None
+        effects.select_mode(("pc", -1))
+        if not effects.streaming:
+            effects.send()
+
+    def dragEnterEvent(self, event):
+        if self.dropped(event):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        path = self.dropped(event)
+        if path:
+            event.acceptProposedAction()
+            QTimer.singleShot(0, lambda: looks.load(self, path))  # Explorer waits for this call to end
+
+    @staticmethod
+    def dropped(event):
+        paths = [url.toLocalFile() for url in event.mimeData().urls()]
+        return paths[0] if len(paths) == 1 and paths[0].lower().endswith(looks.SUFFIX) else None
+
     def circumstances(self):
         """For the journal: what the keyboard and its user were doing."""
         import fx
@@ -1271,8 +1359,12 @@ class Studio(QWidget):
             result = (result[0], result[1], False)
             if action in ("rest", "lamp"):
                 return
+        if action == "slots" and result is not None:
+            self.stored = result[2]
         if self.slots is not None:
             self.slots.received(action, result, error)
+        elif action == "keep_mix" and result is not None:
+            self.stored = None  # read again in a quiet moment
         if action in ("slots", "idle") and result is not None:
             if self.exiting and not self.connection.running:
                 self.close()

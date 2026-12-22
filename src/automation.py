@@ -204,6 +204,9 @@ class Automation:
         wanted = min(60, h.power["rest_after"]) if h.power["rest"] else 0
         if wanted != link.idle and wanted == self.wanted and not h.connection.running:
             h.connection.submit("idle", wanted)
+        elif h.stored is None and not h.connection.running:
+            h.stored = []  # asked once; the tray menu names the mixes
+            h.connection.submit("slots")
         self.wanted = wanted
 
     def battery(self):

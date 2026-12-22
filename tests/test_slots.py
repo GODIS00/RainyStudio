@@ -196,6 +196,10 @@ class WindowTests(unittest.TestCase):
         with patch.object(protocol.LINK, "idle", 0):
             self.submit.reset_mock()
             self.w.automation.hand_over()
+            self.submit.assert_called_once_with("slots")  # once, for the tray menu
+            self.w.automation.wanted = None
+            self.submit.reset_mock()
+            self.w.automation.hand_over()
             self.submit.assert_not_called()
             self.w.automation.hand_over()
             self.assertEqual(self.submit.call_args.args, ("idle", self.w.power["rest_after"]))

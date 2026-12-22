@@ -560,6 +560,36 @@ def select_language(index):
     Yhdistelmä valittu näppäimistöltä|Tarvitaan laiteohjelmisto V9. Se löytyy asetuksista.|Yhdistelmänäppäin kytkee sen päälle. Uusi painallus palauttaa sisäisen tehosteen.|Nämä näppäimet ovat käytössä, eikä niitä muutettu|Valmis: Fn + 1…5 vaihtavat yhdistelmää myös ilman sovellusta.
     Mix scelto sulla tastiera|Serve il firmware V9. Lo trovi nelle impostazioni.|Un tasto mix lo attiva. Premendolo di nuovo torna l’effetto integrato.|Questi tasti sono occupati e non sono stati modificati|Fatto: Fn + 1…5 cambiano mix, anche senza app.
     """)
+    group("""
+    Готовые композиции|Сияние и звёзды|Океан и дождь|Костёр|Ночной город|Киберпанк|Цифровой код|Цветение сакуры|Глубокий космос|Вулкан|Гроза|Для игр|Неоновый вихрь|Праздник|Дискотека|Тихий вечер
+    Ready-made mixes|Aurora and stars|Ocean and rain|Campfire|Night city|Cyberpunk|Digital code|Cherry blossom|Deep space|Volcano|Thunderstorm|For games|Neon helix|Celebration|Disco|Quiet evening
+    Gotowe miksy|Zorza i gwiazdy|Ocean i deszcz|Ognisko|Nocne miasto|Cyberpunk|Cyfrowy kod|Kwitnąca wiśnia|Głęboki kosmos|Wulkan|Burza|Do gier|Neonowa spirala|Święto|Dyskoteka|Cichy wieczór
+    Fertige Mixe|Polarlicht, Sterne|Ozean und Regen|Lagerfeuer|Stadt bei Nacht|Cyberpunk|Digitaler Code|Kirschblüte|Tiefer Weltraum|Vulkan|Gewitter|Für Spiele|Neonspirale|Feier|Disco|Ruhiger Abend
+    Mix prêts à l’emploi|Aurore et étoiles|Océan et pluie|Feu de camp|Ville la nuit|Cyberpunk|Code numérique|Cerisier en fleur|Espace lointain|Volcan|Orage|Pour jouer|Hélice néon|Fête|Disco|Soirée calme
+    Mezclas listas|Aurora y estrellas|Océano y lluvia|Hoguera|Ciudad nocturna|Ciberpunk|Código digital|Cerezo en flor|Espacio profundo|Volcán|Tormenta|Para jugar|Hélice de neón|Celebración|Discoteca|Noche tranquila
+    Valmiit yhdistelmät|Revontulitaivas|Meri ja sade|Nuotio|Yön kaupunki|Kyberpunk|Digikoodi|Kirsikankukat|Syvä avaruus|Tulivuori|Ukkonen|Peleihin|Neonkierre|Juhla|Disko|Hiljainen ilta
+    Mix pronti|Aurora e stelle|Oceano e pioggia|Falò|Città di notte|Cyberpunk|Codice digitale|Ciliegi in fiore|Spazio profondo|Vulcano|Temporale|Per giocare|Elica al neon|Festa|Discoteca|Sera tranquilla
+    """)
+    group("""
+    Профиль .rainy|Микс|Раскладка клавиш|Что сохранить в файл?|Что взять из файла?|Профиль загружен|Перетащи слой, чтобы поменять порядок|Программа прочитает её из клавиатуры|Перед записью программа покажет изменения|Раскраска, микс и раскладка в одном файле. Файл .rainy можно перетащить в окно программы.
+    .rainy profile|Mix|Key layout|What should go into the file?|What should be taken from the file?|Profile loaded|Drag a layer to change the order|The app reads it from the keyboard|The app shows the changes before writing|Colors, mix and layout in one file. A .rainy file can be dropped onto the app window.
+    Profil .rainy|Miks|Układ klawiszy|Co zapisać w pliku?|Co wziąć z pliku?|Profil wczytany|Przeciągnij warstwę, aby zmienić kolejność|Aplikacja odczyta go z klawiatury|Przed zapisem aplikacja pokaże zmiany|Kolory, miks i układ w jednym pliku. Plik .rainy można upuścić na okno aplikacji.
+    .rainy-Profil|Mix|Tastenbelegung|Was soll in die Datei?|Was soll aus der Datei übernommen werden?|Profil geladen|Ebene ziehen, um die Reihenfolge zu ändern|Die App liest sie aus der Tastatur|Vor dem Schreiben zeigt die App die Änderungen|Farben, Mix und Belegung in einer Datei. Eine .rainy-Datei kann auf das Fenster gezogen werden.
+    Profil .rainy|Mix|Disposition des touches|Que mettre dans le fichier ?|Que prendre dans le fichier ?|Profil chargé|Glissez un calque pour changer l’ordre|L’appli la lit depuis le clavier|L’appli montre les changements avant d’écrire|Couleurs, mix et disposition dans un seul fichier. Un fichier .rainy peut être déposé sur la fenêtre.
+    Perfil .rainy|Mezcla|Distribución de teclas|¿Qué guardar en el archivo?|¿Qué tomar del archivo?|Perfil cargado|Arrastra una capa para cambiar el orden|La app la lee del teclado|La app muestra los cambios antes de escribir|Colores, mezcla y distribución en un solo archivo. Puedes soltar un archivo .rainy en la ventana.
+    .rainy-profiili|Yhdistelmä|Näppäinasettelu|Mitä tiedostoon tallennetaan?|Mitä tiedostosta otetaan?|Profiili ladattu|Vaihda järjestystä vetämällä tasoa|Sovellus lukee sen näppäimistöstä|Sovellus näyttää muutokset ennen kirjoitusta|Värit, yhdistelmä ja asettelu yhdessä tiedostossa. .rainy-tiedoston voi pudottaa ikkunaan.
+    Profilo .rainy|Mix|Layout dei tasti|Cosa salvare nel file?|Cosa prendere dal file?|Profilo caricato|Trascina un livello per cambiare l’ordine|L’app lo legge dalla tastiera|L’app mostra le modifiche prima di scrivere|Colori, mix e layout in un solo file. Un file .rainy può essere trascinato nella finestra.
+    """)
+    group("""
+    Это не профиль Rainy Studio|Профиль создан в более новой версии программы|Выбери другую папку и файл .rainy|Не удалось прочитать раскладку. Подключи клавиатуру и повтори.
+    This is not a Rainy Studio profile|The profile was made with a newer version of the app|Choose another folder and a .rainy file|Could not read the layout. Connect the keyboard and try again.
+    To nie jest profil Rainy Studio|Profil utworzono w nowszej wersji aplikacji|Wybierz inny folder i plik .rainy|Nie udało się odczytać układu. Podłącz klawiaturę i spróbuj ponownie.
+    Das ist kein Rainy-Studio-Profil|Das Profil stammt aus einer neueren App-Version|Wähle einen anderen Ordner und eine .rainy-Datei|Belegung konnte nicht gelesen werden. Tastatur anschließen und erneut versuchen.
+    Ce n’est pas un profil Rainy Studio|Ce profil vient d’une version plus récente de l’appli|Choisissez un autre dossier et un fichier .rainy|Impossible de lire la disposition. Connectez le clavier et réessayez.
+    Esto no es un perfil de Rainy Studio|El perfil se creó con una versión más nueva de la app|Elige otra carpeta y un archivo .rainy|No se pudo leer la distribución. Conecta el teclado e inténtalo de nuevo.
+    Tämä ei ole Rainy Studio -profiili|Profiili on tehty sovelluksen uudemmalla versiolla|Valitse toinen kansio ja .rainy-tiedosto|Asettelua ei voitu lukea. Yhdistä näppäimistö ja yritä uudelleen.
+    Questo non è un profilo Rainy Studio|Il profilo è stato creato con una versione più recente dell’app|Scegli un’altra cartella e un file .rainy|Impossibile leggere il layout. Collega la tastiera e riprova.
+    """)
 
 
 select_language(LANG)

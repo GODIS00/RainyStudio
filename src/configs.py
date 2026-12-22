@@ -152,6 +152,9 @@ class Transfer:
     def offline(self):
         path, target = self.pending
         self.pending = None
+        if callable(target):
+            self.warn("Не удалось прочитать раскладку. Подключи клавиатуру и повтори.")
+            return True
         if target == "backup":
             try:
                 self.backup(path, None)
@@ -165,6 +168,9 @@ class Transfer:
         self.pending = None
         try:
             original = pack(snapshot)
+            if callable(target):  # a .rainy file waits for the layout
+                target(original)
+                return
             if target == "backup":
                 self.backup(path, original)
                 return

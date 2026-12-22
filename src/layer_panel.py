@@ -1,5 +1,5 @@
 from copy import deepcopy
-from PySide6.QtCore import Qt, QSignalBlocker, QSize
+from PySide6.QtCore import Qt, QSignalBlocker, QSize, QTimer
 from PySide6.QtWidgets import (QWidget,QHBoxLayout,QVBoxLayout,QListWidget,QListWidgetItem,
                                QComboBox,QPushButton,QLabel,QInputDialog,QMenu,QMessageBox)
 import layers
@@ -17,6 +17,7 @@ class LayerPanel(QWidget):
         self.index = 0
         self.mix = layers.Stack(layers.initial())
         self.presets = {}
+        self.start_history()
         box = QVBoxLayout(self)
         box.setContentsMargins(0,0,0,0)
         box.setSpacing(6)
@@ -52,6 +53,13 @@ class LayerPanel(QWidget):
         line = row()
         line.addWidget(QLabel(tr("Слои")))
         line.addStretch()
+        self.back = button(line,"\ue7a7","Отменить   Ctrl+Z",self.undo)
+        self.forward = button(line,"\ue7a6","Повторить   Ctrl+Y",self.redo)
+        for b in (self.back,self.forward):
+            b.setObjectName("glyph")
+            b.setStyleSheet("QPushButton{padding:2px;font-size:13px;border:none;background:transparent;color:#d5d8e4;}"
+                            "QPushButton:disabled{color:#4b4d59;}")
+            b.setFixedSize(26,24)
         self.count = QLabel()
         self.count.setObjectName("sub")
         line.addWidget(self.count)
@@ -59,6 +67,9 @@ class LayerPanel(QWidget):
         self.list.setFocusPolicy(Qt.NoFocus)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.setStyleSheet("QListWidget::item {padding:5px 3px;}")
+        self.list.setDragDropMode(QListWidget.InternalMove)
+        self.list.setDefaultDropAction(Qt.MoveAction)
+        self.list.model().rowsMoved.connect(self.moved)
         self.list.currentRowChanged.connect(self.choose)
         self.list.itemChanged.connect(self.visibility)
         box.addWidget(self.list,1)
@@ -98,7 +109,62 @@ class LayerPanel(QWidget):
         self.presets = {n:layers.checked(data) for n,data in list(saved.items())[:32]
                         if isinstance(n,str) and 0<len(n)<=40} if isinstance(saved,dict) else {}
         self.index = 0
+        self.start_history()
         self.rebuild()
+
+    # -- undo -------------------------------------------------------------------
+    def start_history(self):
+        self.past, self.future = [], []
+        self.mark = deepcopy(self.mix.items)
+
+    def note(self):
+        """Called once the hand rests, so dragging a slider makes one step."""
+        if self.mix.items != self.mark:
+            self.past = [*self.past[-49:],self.mark]
+            self.future.clear()
+            self.mark = deepcopy(self.mix.items)
+            self.arrows()
+
+    def undo(self):
+        self.note()
+        if self.past:
+            self.future.append(self.mark)
+            self.put(self.past.pop())
+
+    def redo(self):
+        self.note()
+        if self.future:
+            self.past.append(self.mark)
+            self.put(self.future.pop())
+
+    def put(self,items):
+        """Layers that stay keep their object, so their animation runs on."""
+        self.mark = deepcopy(items)
+        spare = list(self.mix.items)
+        out = [None]*len(items)
+        for fits in (lambda a,b:a==b, lambda a,b:a["effect"]==b["effect"]):
+            for n,item in enumerate(items):
+                old = next((o for o in spare if fits(o,item)),None) if out[n] is None else None
+                if old is not None:
+                    spare = [o for o in spare if o is not old]
+                    old.clear()
+                    old.update(deepcopy(item))
+                    out[n] = old
+        self.mix.items = [o if o is not None else deepcopy(i) for o,i in zip(out,items)]
+        self.index = min(self.index,len(items)-1)
+        self.changed()
+
+    def arrows(self):
+        self.back.setEnabled(bool(self.past) or self.mix.items!=self.mark)
+        self.forward.setEnabled(bool(self.future))
+
+    def moved(self,*where):
+        """A layer was dragged to another place in the list."""
+        order = [self.list.item(r).data(Qt.UserRole) for r in range(self.list.count())]
+        items = self.mix.items
+        self.mix.items = [items[n] for n in order]
+        self.index = max(0,self.list.currentRow())
+        QTimer.singleShot(0,self.changed)  # not while the list is still moving it
 
     def retranslate(self):
         self.effect.setToolTip(tr("Эффект"))
@@ -116,11 +182,13 @@ class LayerPanel(QWidget):
     def rebuild(self):
         with QSignalBlocker(self.list):
             self.list.clear()
-            for item in self.mix.items:
+            for n,item in enumerate(self.mix.items):
                 title = tr(layers.CATALOG[item["effect"]].name)
                 row = QListWidgetItem(title)
                 row.setSizeHint(QSize(150,30))
-                row.setToolTip(title)
+                row.setToolTip(title+"\n"+tr("Перетащи слой, чтобы поменять порядок"))
+                row.setData(Qt.UserRole,n)
+                row.setFlags(row.flags() & ~Qt.ItemIsDropEnabled)
                 row.setCheckState(Qt.Checked if item["enabled"] else Qt.Unchecked)
                 self.list.addItem(row)
             self.list.setCurrentRow(self.index)
@@ -129,6 +197,7 @@ class LayerPanel(QWidget):
     def sync(self):
         n = len(self.mix.items)
         self.count.setText(f"{n} / {layers.LIMIT}")
+        self.arrows()
         self.up.setEnabled(self.index>0)
         self.down.setEnabled(self.index<n-1)
         self.remove.setEnabled(n>1)
@@ -269,6 +338,8 @@ class LayerPanel(QWidget):
 
     def open_menu(self):
         menu = QMenu(self)
+        menu.addAction(tr("Готовые композиции")+"…",self.gallery)
+        menu.addSeparator()
         if not self.presets:
             menu.addAction(tr("Нет сохранённых миксов")).setEnabled(False)
         for name in self.presets:
@@ -279,6 +350,10 @@ class LayerPanel(QWidget):
             for name in self.presets:
                 remove.addAction(name.replace("&","&&"),lambda checked=False,n=name:self.discard(n))
         menu.exec(self.mapToGlobal(self.rect().topLeft()))
+
+    def gallery(self):
+        from ready import Gallery
+        Gallery(self.owner.host,self.show_items).exec()
 
     def discard(self,name):
         if QMessageBox.question(self,tr("Мои миксы"),tr("Удалить")+"?",

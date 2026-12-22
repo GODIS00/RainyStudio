@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QFileDialog, QSpinBox, QStackedWidget, QCheckBox,
 from firmware import update
 import journal
 import languages
+import looks
 from languages import flash_error, tr, LANGS, PREF
 from profiles import PROFILE, write_profile
 import protocol
@@ -311,6 +312,11 @@ class Preferences(QWidget):
         box.addWidget(self.rules_view, 1)
 
         section("Конфигурации", 0xe8b7)
+        line = setting("Профиль .rainy")
+        button(line, "Импорт", lambda: looks.load(host))
+        button(line, "Экспорт", lambda: looks.save(host))
+        label("Раскраска, микс и раскладка в одном файле. Файл .rainy можно перетащить в окно программы.")
+        separator()
         for key, name in (("layout", "Основной слой, Fn и крутилка"), ("shortcuts", "Горячие клавиши")):
             line = setting(name)
             button(line, "Импорт", lambda checked=False, k=key: host.transfer.start(k, True))

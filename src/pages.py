@@ -734,6 +734,7 @@ class Effects(QWidget):
         self.custom_box = box
         self.save_timer = QTimer(self, singleShot=True, interval=700)
         self.save_timer.timeout.connect(self.host.persist)
+        self.save_timer.timeout.connect(self.layers.note)
         return card
 
     def retranslate(self):

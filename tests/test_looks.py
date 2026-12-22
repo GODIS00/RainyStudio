@@ -1,0 +1,229 @@
+"""The .rainy files, the ready mixes, undo and order of the layers, the tray menu."""
+import json
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
+
+from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtWidgets import QApplication, QDialog
+
+import languages
+
+languages.select_language(0)
+
+import configs
+import fx
+import layers
+import looks
+import mix
+import protocol
+import ready
+import studio
+
+SNAP = ((4,) * 81, (5,) * 81, {0: (170, 169), 1: (170, 169)})
+MIX = [layers.layer("stars", 60, 1), layers.layer("aurora", 90, 0, speed=7)]
+
+
+class FileTests(unittest.TestCase):
+    def setUp(self):
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "a.rainy"
+        self.parts = {"colors": [["#102030"] * 81, 70], "mix": MIX, "layout": configs.pack(SNAP)}
+
+    def test_round_trip(self):
+        looks.write(self.path, "Моё", self.parts)
+        name, parts = looks.read(self.path)
+        self.assertEqual((name, parts["mix"], parts["layout"]), ("Моё", MIX, self.parts["layout"]))
+        self.assertEqual(parts["colors"], (["#102030"] * 81, 70))
+        for key in self.parts:
+            looks.write(self.path, "x", {key: self.parts[key]})
+            self.assertEqual(list(looks.read(self.path)[1]), [key])
+
+    def test_only_what_was_chosen_is_inside(self):
+        looks.write(self.path, "x", {"mix": MIX})
+        self.assertEqual(set(json.loads(self.path.read_text("utf-8"))["rainy"]), {"name", "mix"})
+
+    def test_strangers(self):
+        good = {"model": configs.MODEL, "version": 1, "rainy": {"name": "x", "mix": MIX}}
+
+        def change(**new):
+            return {**good, "rainy": {**good["rainy"], **new}}
+
+        bad_layout = configs.pack(SNAP)
+        bad_layout["fn"] = bad_layout["fn"][:-1]
+        for data in ([], {}, {**good, "model": "other"}, {**good, "extra": 1}, {**good, "version": True},
+                     {**good, "version": 0}, {**good, "rainy": {"name": "x"}}, change(name=5), change(command="x"),
+                     change(mix=[]), change(mix=[{"effect": "nope"}]), change(mix=MIX * 4), change(colors=5),
+                     change(colors=[["#102030"] * 80, 70]), change(colors=[["#102030"] * 81, 700]),
+                     change(colors=[["#102030"] * 81, 7, 7]), change(layout=bad_layout), change(layout=None)):
+            self.path.write_text(json.dumps(data), "utf-8")
+            with self.assertRaises(ValueError, msg=str(data)[:80]) as caught:
+                looks.read(self.path)
+            self.assertIn("не профиль", str(caught.exception))
+        self.path.write_text(json.dumps({**good, "version": 2, "new": 1}), "utf-8")
+        with self.assertRaisesRegex(ValueError, "новой версии"):
+            looks.read(self.path)
+
+    def test_names(self):
+        self.assertEqual(looks.clean("  a\n\u202eb  " + "x" * 90), ("a b " + "x" * 90)[:40])
+        self.assertEqual(looks.free("a", {"a", "a 2"}), "a 3")
+        with self.assertRaises(ValueError):
+            looks.write(self.path.with_suffix(".json"), "x", {"mix": MIX})
+        with self.assertRaises(ValueError):
+            looks.write(looks.PROFILE.parent / "a.rainy", "x", {"mix": MIX})
+
+
+class ReadyTests(unittest.TestCase):
+    def test_every_mix(self):
+        self.assertEqual(len(ready.MIXES), 15)
+        for name, items in ready.MIXES.items():
+            self.assertEqual(layers.strict(deepcopy(items)), items, name)
+            for item in items:
+                allowed = {p.key for p in layers.CATALOG[item["effect"]].params} | {"stops"}
+                self.assertLessEqual(set(item["params"]), allowed, name)
+            self.assertIsNotNone(mix.pack(items, fed=True), name)
+            moving, best = ready.Moving(items), 0
+            for _ in range(60):
+                frame = moving.colors(0.05)
+                best = max(best, sum(c != "#000000" for c in frame))
+            self.assertGreater(best, 40, name)
+        self.assertEqual([n for n, i in ready.MIXES.items() if mix.missing(i)], ["Дискотека"])
+
+
+class WindowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        home = self.folder / "home"
+        self.enterContext(patch.object(studio, "PROFILE", home / "profile.json"))
+        self.enterContext(patch.object(studio, "STATE", home / "studio.json"))
+        self.submit = self.enterContext(patch.object(studio.Connection, "submit"))
+        self.enterContext(patch.object(studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False))
+        self.w = studio.Studio()
+        self.w.setAttribute(Qt.WA_DontShowOnScreen)
+        self.addCleanup(self.w.close)
+        self.panel = self.w.effects.layers
+
+    def names(self):
+        return [i["effect"] for i in self.panel.mix.items]
+
+    def test_undo(self):
+        p, w = self.panel, self.w
+        w.effects.builder.click()
+        start = self.names()
+        self.assertFalse(p.back.isEnabled())
+        p.insert(False)
+        p.note()
+        p.set_opacity(10)
+        p.set_opacity(40)
+        p.note()
+        self.assertEqual(len(p.past), 2)
+        kept = p.mix.items[2]
+        w.undo()
+        self.assertEqual(p.mix.items[0]["opacity"], 75)
+        w.undo()
+        self.assertEqual(self.names(), start)
+        self.assertIn(kept, p.mix.items)
+        self.assertTrue(any(i is kept for i in p.mix.items))  # its animation runs on
+        w.undo()
+        w.redo()
+        w.redo()
+        self.assertEqual(p.mix.items[0]["opacity"], 40)
+        self.assertFalse(p.forward.isEnabled())
+        w.undo()
+        p.delete()
+        w.redo()  # another change was made: nothing to repeat
+        self.assertEqual(self.names(), start)
+        # The colouring is left alone while the animations are on screen.
+        before = w.current()
+        w.history.append((["#000000"] * 81, 5))
+        w.effects.toggle_layers()
+        w.undo()
+        self.assertEqual(w.current(), before)
+
+    def test_drag(self):
+        p = self.panel
+        self.w.effects.builder.click()
+        start = self.names()
+        p.list.setCurrentRow(0)
+        self.assertTrue(p.list.model().moveRow(QModelIndex(), 0, QModelIndex(), 3))
+        self.app.processEvents()
+        self.assertEqual(self.names(), start[1:] + start[:1])
+        self.assertEqual(p.item["effect"], start[0])
+        p.note()
+        p.undo()
+        self.assertEqual(self.names(), start)
+
+    def test_import(self):
+        path = self.folder / "a.rainy"
+        colors = ["#102030"] * 81
+        looks.write(path, "Друг", {"colors": [colors, 70], "mix": MIX, "layout": configs.pack(SNAP)})
+        with patch.object(looks.Parts, "exec", return_value=QDialog.Accepted):
+            looks.load(self.w, path)
+        self.assertEqual(self.w.library["Друг"], (colors, 70))
+        self.assertEqual(self.w.current(), (colors, 70))
+        self.assertEqual(self.panel.presets["Друг"], MIX)
+        self.assertEqual(self.names(), ["stars", "aurora"])
+        self.assertIsNone(self.w.transfer.pending)  # the layout only when it is ticked
+        with patch.object(looks.Parts, "exec", return_value=QDialog.Accepted):
+            looks.load(self.w, path)
+        self.assertEqual((len(self.w.library), len(self.panel.presets)), (1, 1))
+        with patch.object(looks.Parts, "exec", return_value=QDialog.Accepted), patch.object(
+                looks.Parts, "chosen", return_value=["layout"]):
+            looks.load(self.w, path)
+        self.assertEqual(self.submit.call_args.args[0], "fn")
+        self.assertEqual(self.w.transfer.pending[1]["layers"][1], [4] * 81)
+
+    def test_export_with_layout(self):
+        path = self.folder / "b.rainy"
+        with patch.object(looks.Parts, "exec", return_value=QDialog.Accepted), patch.object(
+                looks.Parts, "chosen", return_value=["mix", "layout"]), patch.object(
+                looks.QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+            looks.save(self.w)
+            self.assertFalse(path.exists())
+            self.w.transfer.ready(SNAP)
+            name, parts = looks.read(path)
+            self.assertEqual((set(parts), parts["layout"]), ({"mix", "layout"}, configs.pack(SNAP)))
+            path.unlink()
+            looks.save(self.w)
+            with patch.object(configs.QMessageBox, "warning") as warning:
+                self.assertTrue(self.w.transfer.offline())
+            warning.assert_called_once()
+            self.assertFalse(path.exists())
+
+    def test_tray(self):
+        w = self.w
+        self.panel.presets = {"A & B": MIX}
+        w.stored = [{"filled": True, "blob": mix.pack(MIX)}] + [{"filled": False}] * 4
+        w.online = True
+        with patch.object(protocol.LINK.streamer, "version", 9, create=True):
+            w.tray_menu()
+            menus = {a.text(): a.menu() for a in w.tray.contextMenu().actions() if a.menu()}
+            self.assertEqual(list(menus), ["Миксы", "Миксы в клавиатуре"])
+            self.assertEqual(menus["Миксы"].actions()[0].text(), "A && B")
+            self.assertEqual(len(menus["Миксы"].actions()), 17)
+            menus["Миксы"].actions()[0].trigger()
+            self.assertEqual(self.names(), ["stars", "aurora"])
+            self.assertTrue(w.effects.streaming)
+            menus["Миксы"].actions()[2].trigger()
+            self.assertEqual(self.names(), ["trail", "stars", "aurora"])
+            self.assertTrue(w.effects.streaming)
+            menus["Миксы в клавиатуре"].actions()[0].trigger()
+            self.assertEqual(self.submit.call_args.args, ("choose", 0))
+            self.assertFalse(w.effects.streaming)
+
+    def test_gallery(self):
+        taken = []
+        window = ready.Gallery(self.w, taken.append)
+        window.step()
+        window.thumbs[2].click()
+        self.assertEqual(taken, [ready.MIXES["Костёр"]])
+        self.assertFalse(window.timer.isActive())
+
+
+if __name__ == "__main__":
+    unittest.main()
