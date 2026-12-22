@@ -1,6 +1,7 @@
 """Rainy Studio desktop RGB editor."""
 
 import ctypes
+import os
 import re
 import sys
 import time
@@ -566,8 +567,14 @@ class Studio(QWidget):
         elif index == 3:
             self.hotkeys.save()
 
+    # The second copy sends this to the first one and leaves.
+    SHOW = ctypes.windll.user32.RegisterWindowMessageW("RainyStudio.Show")
+
     def nativeEvent(self, kind, message):
         msg = wintypes.MSG.from_address(int(message))
+        if self.SHOW and msg.message == self.SHOW and hasattr(self, "automation"):
+            QTimer.singleShot(0, self.reveal)
+            return True, 0
         if msg.message == 0x218 and msg.wParam in (7, 18) and hasattr(self, "automation"):
             self.retry_timer.start(1400)
         if msg.message == 0x83:  # WM_NCCALCSIZE: paint right up to the frame
@@ -1156,6 +1163,7 @@ class Studio(QWidget):
         value = tr(self.last_port)
         if not value:
             return
+        self.ambient_from()  # the badge moves the tabs, their shadow goes along
         if not self.online:
             # Factory firmware: it answers, there is just nothing to steer.
             if not self.port.property("offline"):
@@ -1383,7 +1391,7 @@ class Studio(QWidget):
         if action == "restore_keys":
             self.transfer.writing = False
         if action == "fn" and self.transfer.pending:
-            if result is None or result[1] is None or self.exiting:
+            if result is None or not result[2] or self.exiting:
                 self.fn.busy(False)
                 if self.transfer.offline() and not self.exiting:
                     return
@@ -1423,6 +1431,7 @@ class Studio(QWidget):
             self.port.style().unpolish(self.port)
             self.port.style().polish(self.port)
             self.port.setText(tr("○  Нет связи").removeprefix("○  "))
+            self.ambient_from()
             self.online = False
             self.automation.clear()
             self.notify(error)
@@ -1441,16 +1450,16 @@ class Studio(QWidget):
                 self.automation.clear()
                 self.automation.schedule()
                 self.update_port()
-                if self.online and action != "fn" and self.pages.currentIndex() == 2 and not self.fn.codes:
+                if action != "fn" and self.pages.currentIndex() == 2 and not self.fn.codes:
                     self.connection.submit("fn")
-            if not self.online:
-                if action in ("fn", "assign", "assign_knob", "restore_keys"):
-                    self.fn.busy(False)
-                self.fn.absent("Нужна прошивка Rainy Studio")
-                self.fn.undo_pending = False
+            if not self.online and action not in protocol.VIA_ACTIONS:
+                # Factory firmware: its own effects and the layout, nothing of ours.
                 if action in ("animate", "play"):
                     self.effects.stop()
-                self.notify("Для отправки нужна прошивка Rainy Studio")
+                if action in ("animate", "play", "send", "keep_mix"):
+                    self.notify("Для отправки нужна прошивка Rainy Studio")
+                elif had_change or self.status.text() == tr("Проверяю подключение…"):
+                    self.notify("Заводская прошивка: доступны штатные эффекты и раскладка")
             elif isinstance(frame, RuleFrame):
                 self.notify(tr("Профиль") + " · " + str(self.automation.active or ""))
             elif action == "animate":
@@ -1662,7 +1671,28 @@ class Studio(QWidget):
         QApplication.quit()
 
 
+def fit(area, dpi):
+    """How much smaller everything must be so that the smallest window fits into the
+    free part of the screen, given in pixels. 1.0 on nearly every PC."""
+    room = min(area[0] / (980 * dpi / 96), area[1] / (630 * dpi / 96))
+    return max(0.5, int(room * 100) / 100) if room < 1 else 1.0
+
+
+def fit_screen():
+    """A 15 inch Full HD screen at 200 % has room for 960 x 516 units only."""
+    if "QT_SCALE_FACTOR" in os.environ:
+        return
+    user = ctypes.windll.user32
+    user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # what Qt does as well, a moment later
+    area = wintypes.RECT()
+    if user.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0):  # SPI_GETWORKAREA
+        factor = fit((area.right - area.left, area.bottom - area.top), user.GetDpiForSystem())
+        if factor < 1:
+            os.environ["QT_SCALE_FACTOR"] = str(factor)
+
+
 if __name__ == "__main__":
+    fit_screen()
     app = QApplication(sys.argv)
     translator = install_locale(app)
     app.setApplicationName("Rainy Studio")
@@ -1671,9 +1701,9 @@ if __name__ == "__main__":
     PROFILE.parent.mkdir(parents=True, exist_ok=True)
     guard = QLockFile(str(PROFILE.with_name("studio.lock")))
     if not guard.tryLock(0):
-        QMessageBox.information(
-            None, "Rainy Studio", tr("Редактор уже запущен. Проверь значок в трее.")
-        )
+        # Bring the running one to the front, wherever it hides.
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        ctypes.windll.user32.PostMessageW(wintypes.HWND(0xFFFF), Studio.SHOW, wintypes.WPARAM(0), wintypes.LPARAM(0))
         sys.exit()
     # The installer looks for this name and asks to close the program first.
     ctypes.windll.kernel32.CreateMutexW.restype = ctypes.c_void_p

@@ -510,6 +510,7 @@ class Link:
         self.stage = Stage()
         self.smooth = True  # glide animation frames on firmware v3+
         self.mix = False  # a mix stored in the keyboard is switched on
+        self.stock = False  # factory firmware: only what VIA offers
 
     @property
     def label(self):
@@ -554,7 +555,7 @@ class Link:
 
     def close(self):
         self.cached = None
-        self.mix = False
+        self.mix = self.stock = False
         self.streamer.version = 0
         self.streamer.reset()
         self.stage.reset()
@@ -609,7 +610,7 @@ class Link:
                 self.close()
                 continue
             if active is None:
-                stock = stock or PORTS[pid][1]
+                stock = stock or (pid, path)
                 self.close()
                 continue
             self.preferred = pid
@@ -620,7 +621,17 @@ class Link:
             self.reopened()
             return active
         if stock:
-            return None, stock
+            # Nobody has our firmware, so the factory one it is. Its handle stays
+            # open: effects and the layout work through VIA.
+            self.pid, path = stock
+            self.device = Device()
+            try:
+                self.device.open_path(path)
+            except OSError as exc:
+                self.close()
+                raise LinkError(str(exc)) from exc
+            self.stock = True
+            return None, self.label
         if errors:
             raise LinkError(errors[0])
         raise LinkError("Подключи приёмник или кабель USB")
@@ -630,9 +641,11 @@ class Link:
         if self.device is not None:
             try:
                 active = self.hello()
-                if active is not None:
+                if active is None and self.stock:
+                    return None, self.label
+                if active is not None and not self.stock:
                     return active, None
-                # Reclassify a stock reply instead of retaining old capabilities.
+                # The firmware is another one now: look again what it can do.
                 self.close()
             except (OSError, LinkError) as exc:
                 self.trouble = self.trouble or f"the check failed: {exc}"
@@ -755,7 +768,11 @@ class Link:
         if action == "inspect":
             return stock or self.label, active, self.inspect(stock)
         if stock:
-            return stock, None, False
+            if action not in VIA_ACTIONS:
+                return stock, None, False
+            from native import execute
+            drain(self.device)
+            return stock, None, execute(self.device, action, frame, False)
         label = self.label
         if action == "battery":
             if self.streamer.version >= 8:
@@ -885,6 +902,8 @@ class Link:
 
 
 LINK = Link()
+# What the factory firmware can do as well.
+VIA_ACTIONS = ("settings", "effects", "level", "color", "fn", "assign", "assign_knob", "restore_keys")
 TAKEN = "taken"  # the result when a mix key overruled the program
 ACTIONS = (
     "animate", "probe", "send", "reset", "restore", "settings", "effects", "fn", "assign",

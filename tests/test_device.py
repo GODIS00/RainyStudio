@@ -174,7 +174,7 @@ class WindowTests(unittest.TestCase):
         info = dict(port="USB", version=8, crc="1f947630", times=[1.0, 2.0, 9.0], lost=1)
         self.w.received("inspect", None, ("USB", False, info), None)
         shown = {key: value.text() for key, value in page.values.items()}
-        self.assertEqual(shown["firmware"], "Rainy Studio V8.1")
+        self.assertEqual(shown["firmware"], "Rainy Studio V8.1  ·  в настройках есть V9")
         self.assertEqual((shown["delay"], shown["lost"]), ("2 / 9 ms", "1 / 4"))
         self.w.received("probe", None, None, "gone")
         page.refresh()

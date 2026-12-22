@@ -35,7 +35,7 @@ A lighting editor for the **Wobkey Rainy 75 Pro** keyboard and an add-on to its 
 
    The files are not signed, so Windows may show a SmartScreen warning.
 2. Connect the keyboard with a cable and select USB with **Fn + Tab → Esc**.
-3. Install the firmware as described below. Without it the app sees the keyboard but cannot control its lighting or keys.
+3. Install the firmware as described below. Without it you get only the built-in effects and the key layout.
 
 The app starts in the language of your Windows if it knows it, otherwise in English. You can change it in the settings.
 
@@ -45,7 +45,7 @@ This repository does not contain Wobkey's firmware. It holds only our add-on, an
 
 1. Open the firmware section on the [Wobkey website](https://www.wobkey.com/pages/rainy_75_support) and download RGB Firmware for Standard/Pro. Do not run it.
 2. The setup assistant opens on the first start. Later you find it in Settings → Device. Click Choose file… and pick the downloaded file.
-3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `1f947630`.
+3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `913041d0`.
 
 An interrupted update can disable the keyboard. [Recovery over SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) needs a hardware programmer. The receiver keeps its own firmware.
 

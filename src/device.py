@@ -201,6 +201,7 @@ class Device(QWidget):
         values = dict(
             model="Wobkey Rainy 75 Pro" if answers else "—",
             firmware=firmware_name(self.info.get("crc"), protocol.LINK.streamer.version, h.active is None)
+            + ("  ·  " + tr("в настройках есть V9") if 0 < protocol.LINK.streamer.version < 9 else "")
             if answers else "—",
             port=tr(h.last_port) if answers else tr("○  Нет связи").removeprefix("○  "),
             battery=h.automation.status() or "—",

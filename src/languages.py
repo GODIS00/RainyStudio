@@ -600,6 +600,16 @@ def select_language(index):
     Taso ei näy: valitse sille näppäimet
     Livello invisibile: scegli i suoi tasti
     """)
+    group("""
+    Заводская прошивка: доступны штатные эффекты и раскладка|Заводская прошивка не показывает превью|в настройках есть V9
+    Factory firmware: built-in effects and key layout are available|The factory firmware has no preview|V9 is in the settings
+    Fabryczny firmware: dostępne są wbudowane efekty i układ klawiszy|Fabryczny firmware nie ma podglądu|V9 jest w ustawieniach
+    Werksfirmware: eingebaute Effekte und Tastenbelegung sind verfügbar|Die Werksfirmware hat keine Vorschau|V9 in den Einstellungen
+    Micrologiciel d’usine : effets intégrés et disposition disponibles|Le micrologiciel d’usine n’a pas d’aperçu|V9 dans les paramètres
+    Firmware de fábrica: efectos integrados y distribución disponibles|El firmware de fábrica no tiene vista previa|V9 en los ajustes
+    Tehdasohjelmisto: sisäiset tehosteet ja asettelu käytettävissä|Tehdasohjelmistossa ei ole esikatselua|V9 on asetuksissa
+    Firmware di fabbrica: effetti integrati e layout disponibili|Il firmware di fabbrica non ha anteprima|V9 nelle impostazioni
+    """)
 
 
 select_language(LANG)

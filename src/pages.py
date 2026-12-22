@@ -779,7 +779,8 @@ class Effects(QWidget):
     def offline(self, message):
         if self.pc_kind() is not None:
             return
-        self.board.note = tr("Нет связи с клавиатурой · превью идёт с неё")
+        self.board.note = tr("Нет связи с клавиатурой · превью идёт с неё" if self.host.port.property("offline")
+                             else "Заводская прошивка не показывает превью")
         self.board.colors = ["#000000"] * 81
         self.source.setText("")
         self.board.update()
@@ -1390,7 +1391,9 @@ class KeysPage(QWidget):
                 side = ("←  Влево", "Вправо  →")[direction]
                 action = tr(name(self.knobs[self.layer][direction]))
                 b.setToolTip(action)
-                b.setText(f"{tr(side)}  ·  " + b.fontMetrics().elidedText(action, Qt.ElideRight, 122))
+                side, metrics = f"{tr(side)}  ·  ", b.fontMetrics()
+                room = min(122, 186 - metrics.horizontalAdvance(side))
+                b.setText(side + metrics.elidedText(action, Qt.ElideRight, room))
 
     def retarget(self):
         kind, value = self.target
