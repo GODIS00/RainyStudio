@@ -10,6 +10,8 @@
 .equ CHECKED, 752   # mix_sum after a good check, its inverse after a bad one
 .equ FRESH, 501     # a commit arrived, mix.c notes the time
 .equ LIVE, 502      # a mix the program steers is playing (V8)
+.equ WISH, 503      # a mix key was pressed (V9)
+.equ KEYDOWN, 0x80a2a   # not zero while the stock handler works on a press
 .equ SESSION, 2
 .equ RECEIVED, 4
 .equ DISPLAY, 8
@@ -26,6 +28,7 @@
 .global via_entry
 .global render_entry
 .global dispatch_entry
+.global key_entry
 via_entry:
     # s1 points at the stock 32-byte VIA buffer. Accept only the tagged
     # brightness query. Untagged traffic goes to the original case 8.
@@ -216,7 +219,7 @@ read_frame:
     lw t3, CHECKED(t0)
     lw t4, mix_sum
     bne t3, t4, 1f
-    li t2, 8
+    li t2, 9
 1:
     sb t2, 12(s1)
     j ack
@@ -322,13 +325,46 @@ dispatch_entry:
     jal t6, give_back
     addi sp, sp, 80
     beqz a5, dispatch_stock
+    li t4, 2
+    beq a5, t4, blank
     li t4, STATE
     mv a5, s0
     jal t6, draw
     j effect_done
+blank:
+    # Nobody typed for long: no light. The stock epilogue still adds indicators.
+    .word 0x3dc2150b
+    addi t1, a0, FRAME
+1:
+    sb zero, 0(a0)
+    addi a0, a0, 1
+    bne a0, t1, 1b
+    j effect_done
 dispatch_stock:
     lbu a5, 1(s0)
     j effect_switch
+
+# Key handler, at the place where the stock code drops keycodes it does not know,
+# in place of "bgeu a4, a0, key_done" with a4 = 0xEEEE. a0 = keycode. The stock
+# code calls functions on its other ways to key_done, so no caller-saved
+# register is awaited there. t1 no longer points to KEYDOWN at this place.
+.balign 4
+key_entry:
+    bgtu a0, a4, 2f
+    li a5, KEYDOWN
+    lbu a5, 0(a5)
+    beqz a5, 1f
+    li a5, 0x7e40       # mix 1..5, next, on / off
+    sub a5, a0, a5
+    li a4, 7
+    bgeu a5, a4, 1f
+    addi a5, a5, 1
+    li a4, STATE
+    sb a5, WISH(a4)
+1:
+    j key_done
+2:
+    j key_other
 
 # Is mix.c in the flash exactly as built? It reaches past the first 128 KB,
 # which no earlier image did. Everything in this file sits below that mark, so

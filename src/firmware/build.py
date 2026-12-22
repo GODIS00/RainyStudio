@@ -62,6 +62,7 @@ def build(stock):
             render = symbols.get_symbol_by_name('render_entry')[0]['st_value']
             via = symbols.get_symbol_by_name('via_entry')[0]['st_value']
             dispatch = symbols.get_symbol_by_name('dispatch_entry')[0]['st_value']
+            keys = symbols.get_symbol_by_name('key_entry')[0]['st_value']
             if code['sh_addr'] != BASE + len(stock) - 4 or via != code['sh_addr']:
                 raise ValueError('Unexpected extension location')
             loaded = [s.name for s in elf.iter_sections() if s['sh_flags'] & 2 and s['sh_type'] != 'SHT_NOBITS']
@@ -87,6 +88,10 @@ def build(stock):
     if body[0xa048:0xa04c] != bytes.fromhex('83471400'):
         raise ValueError('Unexpected effect dispatcher')
     body[0xa048:0xa04c] = jump(dispatch - (BASE + 0xa048))
+    # Unknown keycodes: "bgeu a4, a0, done" -> "j key_entry".
+    if body[0x124f2:0x124f6] != bytes.fromhex('6373a7e8'):
+        raise ValueError('Unexpected key handler')
+    body[0x124f2:0x124f6] = jump(keys - (BASE + 0x124f2))
     body.extend(b'\xff' * (-len(body) % 16))
     # The stock updater erases and accepts 0x3f000 bytes per slot.
     if len(body) + 4 > 0x3f000:

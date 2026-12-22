@@ -4,6 +4,8 @@ via_reply = 0x2000ca28;
 encode_leds = 0x200140e4;
 effect_switch = 0x2000a04c;
 effect_done = 0x2000a020;
+key_done = 0x20011b78;
+key_other = 0x20011f10;
 /* Stock flash driver: it waits for the radio and masks interrupts itself. */
 flash_read = 0x2000c360;
 flash_write = 0x2000c3dc;

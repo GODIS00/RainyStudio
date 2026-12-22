@@ -1,4 +1,4 @@
-/* Rainy Studio V8: a mix of effect layers, computed by the keyboard itself.
+/* Rainy Studio V9: a mix of effect layers, computed by the keyboard itself.
  * Every effect mirrors its class in fx.py: begin() is the part of render() that
  * runs once per frame, pixel() the part that runs per key.
  *
@@ -6,6 +6,9 @@
  * is live: the program put it into RAM, keeps it going and sends the levels of
  * sound and load. That takes a packet or two instead of 14 for every frame,
  * which is all the 2.4 GHz link can carry. Afterwards the stored one returns.
+ *
+ * V9 keeps five stored mixes. Keys with the codes 0x7E40.. switch between them,
+ * and the light can go out by itself when nobody types on battery.
  *
  * Runs in the stock main loop, called from the effect dispatcher. Each call
  * works for a fraction of a millisecond and returns, so the key scan and the
@@ -39,6 +42,12 @@ typedef struct { float r, g, b; } rgb;
 #define US 16u
 
 #define SECTOR 0x90000u
+#define SLOTS 5
+#define SLOT(n) (SECTOR + (n) * 4096u)        /* the first one is the only one of V8 */
+#define CONFIG SLOT(SLOTS)
+#define OFF 255
+#define CABLE (*(volatile u8 *)0x80140320 >> 3 & 1)    /* the pin op 30 reports */
+#define FIRST_DIGIT 16                        /* LED of the key 1 */
 #define PAGE 256u
 #define MAGIC 0x374d5952u                     /* RYM7 */
 #define LAYERS 6
@@ -98,7 +107,7 @@ typedef struct {
     u8 staging[3 * N];
     u8 pad2;
     u16 pos, span;
-    u8 hold, fresh, live, pad3;
+    u8 hold, fresh, live, wish;     /* wish: a mix key was pressed, code - 0x7E40 + 1 */
     u8 from[3 * N];
 } Shared;
 #define S ((volatile Shared *)0x82468)
@@ -108,6 +117,13 @@ typedef struct {
  * one cannot lock the keyboard. */
 typedef struct { u32 magic, crc; u16 length; u8 mode, format; u8 off[4]; } Header;
 #define PROOF (5 * SECOND)
+enum { NEXT = SLOTS + 1, TOGGLE };      /* wishes after the slots */
+
+/* What was chosen, in a sector of its own: records are appended, so choosing a
+ * mix costs 8 bytes and the sector is erased once in 512 changes. */
+typedef struct { u8 tag, slot, mode, idle; u32 check; } Record;
+#define TAG 0xa5
+#define RECORDS (4096 / sizeof(Record))
 extern const u32 mix_sum;               /* checksum of this build, see rainy.S */
 
 static struct {
@@ -123,6 +139,11 @@ static struct {
     u32 alive, heard;       /* last word from the program, last levels */
     u32 slice;
     u32 second, calls, spent, longest;      /* measured by mix_dispatch */
+    u8 slot, prior, idle, taken;            /* chosen mix, the one before "off", minutes, a key overruled the program */
+    u8 first, flag, sound, dirty;           /* mode and off[0] of the loaded header; config sector is ours; to be written */
+    u8 mark, dark;                          /* digit to light up + 1; the light is out */
+    u16 next;                               /* free record */
+    u32 changed, marked, quiet, looked, written;
     u16 seen[3];            /* a second's calls, ms in them, longest in us */
     u8 press[16], queue[16], matrix[16];
     float dt;
@@ -947,6 +968,12 @@ static u8 shown_at(int i, u32 part) {
 static void publish(u32 now) {
     u32 part = 256, pos = S->pos, span = S->span;
     if (pos < span) part = (pos << 8) / span;
+    if (M.mark && !M.live) {                /* the digit of the mix just chosen */
+        u8 *led = M.back + 3 * (FIRST_DIGIT + M.mark - 1);
+        u8 c = led[0] + led[1] + led[2] > 380 ? 0 : 255;
+        if (now - M.marked < SECOND) led[0] = led[1] = led[2] = c;
+        else M.mark = 0;
+    }
     for (int i = 0; i < 3 * N; i++) {
         S->from[i] = shown_at(i, part);
         S->display[i] = M.back[i];
@@ -1046,36 +1073,82 @@ static int valid(const Mix *m, u32 length) {
     return 1;
 }
 
-static void load(void) {
-    Header h = {0};
-    flash_read(SECTOR, sizeof h, &h);
-    if (h.magic != MAGIC || h.format != 1 || h.length > BLOB) return;
-    flash_read(SECTOR + PAGE, h.length, &M.mix);
+/* Is there one of our mixes in the slot? Leaves everything as it is. */
+static int filled(u32 n, Header *h) {
+    memset(h, 0, sizeof *h);
+    if (n >= SLOTS) return 0;
+    flash_read(SLOT(n), sizeof *h, h);
+    return h->magic == MAGIC && h->format == 1 && h->length <= BLOB;
+}
+
+static int load(u32 n) {
+    Header h;
+    M.saved = M.length = M.proved = 0;
+    if (!filled(n, &h)) return 0;
+    flash_read(SLOT(n) + PAGE, h.length, &M.mix);
     if (crc32((u8 *)&M.mix, h.length) != h.crc || !valid(&M.mix, h.length)) {
         M.error = 1;
-        return;
+        return 0;
     }
     M.crc = h.crc;
     M.length = h.length;
-    M.mode = h.mode;
+    M.first = h.mode;
+    M.flag = h.off[0];
     M.saved = 1;
     M.proved = h.off[1] == 0;
-    M.enabled = h.off[0] == 0xff && M.proved;
-    if (h.off[0] == 0xff && !M.proved) M.error = 3;
+    return 1;
+}
+
+static u32 seal(const Record *r) { return crc32((const u8 *)r, 4) ^ MAGIC; }
+
+/* The last sound record wins. Returns 0 when there is none. */
+static int recall(Record *best) {
+    int found = 0;
+    M.sound = 1;
+    M.next = 0;
+    for (u32 at = 0; at < RECORDS; at++) {
+        Record *r = (Record *)M.upload + at % (PAGE / sizeof(Record));
+        if (at % (PAGE / sizeof(Record)) == 0) {
+            memset(M.upload, 0, PAGE);
+            flash_read(CONFIG + at * sizeof(Record), PAGE, M.upload);
+        }
+        if (*(u32 *)r == ~0u && r->check == ~0u) continue;
+        if (r->tag != TAG) M.sound = 0;     /* somebody else's: never touched */
+        M.next = at + 1;
+        if (r->tag == TAG && r->check == seal(r)) {
+            memcpy(best, r, sizeof *r);
+            found = 1;
+        }
+    }
+    return found && M.sound;
+}
+
+static void remember(void) {
+    Record r = {TAG, M.slot, M.mode, M.idle, 0};
+    M.dirty = 0;
+    if (!M.sound || *(u32 *)&r == M.written) return;
+    if (M.next >= RECORDS) {
+        flash_erase(CONFIG);
+        M.next = 0;
+    }
+    r.check = seal(&r);
+    flash_write(CONFIG + M.next++ * sizeof r, sizeof r, &r);
+    M.written = *(u32 *)&r;
 }
 
 static void save(void) {
+    u32 at_slot = SLOT(M.slot);
     Header h, was = {0};
     M.error = 2;
     M.saved = M.proved = 0;
     /* Only a blank sector or our own one is ever erased. */
-    flash_read(SECTOR, sizeof was, &was);
+    flash_read(at_slot, sizeof was, &was);
     M.received = 0;
     if (was.magic == ~0u) {
         /* A free header alone says nothing about the remaining 4080 bytes. */
         for (u32 at = 0; at < 4096; at += PAGE) {
             memset(M.upload, 0, PAGE);
-            flash_read(SECTOR + at, PAGE, M.upload);
+            flash_read(at_slot + at, PAGE, M.upload);
             for (u32 j = 0; j < PAGE; j++) if (M.upload[j] != 0xff) return;
         }
     } else if (was.magic != MAGIC || was.format != 1 || was.length > BLOB || was.length < 52) return;
@@ -1085,19 +1158,19 @@ static void save(void) {
     h.mode = M.mode;
     h.format = 1;
     h.off[0] = h.off[1] = h.off[2] = h.off[3] = 0xff;
-    flash_erase(SECTOR);
+    flash_erase(at_slot);
     /* Claim the sector before writing data. The trial flag stays unset until
      * playback succeeds, so an interrupted save can be retried after reboot. */
-    flash_write(SECTOR, sizeof h, &h);
+    flash_write(at_slot, sizeof h, &h);
     memset(&was, 0, sizeof was);
-    flash_read(SECTOR, sizeof was, &was);
+    flash_read(at_slot, sizeof was, &was);
     for (u32 i = 0; i < sizeof h; i++) if (((u8 *)&was)[i] != ((u8 *)&h)[i]) return;
     for (u32 at = 0; at < M.length; at += PAGE) {
         u32 n = M.length - at;
-        flash_write(SECTOR + PAGE + at, n > PAGE ? PAGE : n, (u8 *)&M.mix + at);
+        flash_write(at_slot + PAGE + at, n > PAGE ? PAGE : n, (u8 *)&M.mix + at);
     }
     memset(M.upload, 0, M.length);
-    flash_read(SECTOR + PAGE, M.length, M.upload);
+    flash_read(at_slot + PAGE, M.length, M.upload);
     if (crc32(M.upload, M.length) != h.crc) return;
     M.error = 0;
     M.saved = 1;
@@ -1105,7 +1178,7 @@ static void save(void) {
 
 static int clear_flag(u32 n) {         /* flash bits can go to 0 without an erase */
     u8 zero[4] = {0, 0, 0, 0};
-    u32 addr = SECTOR + __builtin_offsetof(Header, off) + n;
+    u32 addr = SLOT(M.slot) + __builtin_offsetof(Header, off) + n;
     flash_write(addr, 1, zero);
     zero[0] = 0xff;
     flash_read(addr, 1, zero);
@@ -1117,8 +1190,8 @@ static void end_live(void) {
     u8 was = M.enabled, error = M.error;
     M.keep = M.run && M.shown;
     M.live = M.run = S->live = 0;
-    M.saved = M.length = M.proved = M.error = 0;
-    load();
+    M.error = 0;
+    load(M.slot);
     M.enabled = was && M.saved;     /* also one that has not proved itself yet */
     if (!M.error || (M.error == 3 && was)) M.error = error;
 }
@@ -1130,7 +1203,70 @@ static void ready(void) {
     M.magic = MAGIC;
     M.tail = MAGIC ^ mix_sum;
     M.slice = SLICE_TICKS;
-    load();
+    M.slot = OFF;
+    Record r;
+    if (recall(&r)) {
+        M.written = *(u32 *)&r;
+        M.idle = r.idle;
+        M.mode = r.mode;
+        if (load(r.slot)) M.slot = r.slot;
+    } else if (load(0)) {                   /* a mix of V7 or V8 */
+        M.mode = M.first;
+        if (M.flag == 0xff) M.slot = 0;
+    }
+    M.enabled = M.slot != OFF && M.proved;
+    if (M.slot != OFF && !M.proved) M.error = 3;
+    M.prior = M.slot == OFF ? 0 : M.slot;
+}
+
+/* Puts a stored mix on show. The picture before it stays until it is ready. */
+static void restart(void) {
+    if (M.run) M.keep = M.shown;
+    M.run = 0;
+}
+static int choose(u32 n) {
+    Header h;
+    if (n == OFF) {
+        M.slot = OFF;
+        M.enabled = M.error = 0;
+        if (!M.live) M.run = 0;
+        return 1;
+    }
+    if (!filled(n, &h)) return 0;
+    M.slot = M.prior = n;
+    M.mode = SETTINGS[1];
+    M.error = 0;
+    M.enabled = 1;
+    if (M.live) return 1;                   /* loaded when the program lets go */
+    if (!load(n)) {
+        M.slot = OFF;
+        M.enabled = 0;
+    }
+    restart();
+    return 1;
+}
+
+/* A mix key. It overrules whatever the program shows. */
+static void obey(u32 wish, u32 now) {
+    Header h;
+    u32 n = wish - 1;
+    int own = !M.live && !S->active && M.enabled && SETTINGS[1] == M.mode;
+    if (!SETTINGS[1] || !SETTINGS[2]) return;       /* the light is switched off */
+    if (wish == TOGGLE) n = own ? OFF : M.prior;
+    else if (wish == NEXT) {
+        n = M.slot == OFF ? SLOTS - 1 : M.slot;
+        for (int i = 0; i < SLOTS; i++) if (filled(n = (n + 1) % SLOTS, &h)) break;
+    } else if (own && n == M.slot) n = OFF;         /* the same key again: stock effects */
+    if (n != OFF && !filled(n, &h)) return;
+    if (M.live || S->active) {
+        M.taken = 1;
+        S->active = 0;
+        if (M.live) end_live();
+    }
+    choose(n);
+    M.dirty = 1;
+    M.changed = M.marked = now;
+    M.mark = n == OFF ? 0 : n + 1;
 }
 
 static void geometry(void) {
@@ -1166,6 +1302,7 @@ static int turn(u32 now) {
     if (S->fresh) {
         S->fresh = 0;
         M.last = now;
+        M.taken = 0;
     }
     if (S->active && S->hold && M.enabled && now - M.last > S->hold * SECOND) S->active = 0;
     if (M.live && (S->active || !S->live || now - M.alive > M.hold * SECOND)) end_live();
@@ -1202,11 +1339,27 @@ static int turn(u32 now) {
 }
 
 /* Effect dispatcher. 1 = the frame in the shared state is to be drawn,
- * 0 = the stock effect runs. */
+ * 0 = the stock effect runs, 2 = no light at all. */
 int mix_dispatch(void) {
     ready();
     u32 now = TIMER;
-    int draw = turn(now);
+    if (now - M.looked >= SECOND / 1000) {
+        M.looked = now;
+        for (int c = 0; c < 16; c++) if (PRESSED[c]) M.quiet = 0;
+    }
+    if (S->fresh || M.live || CABLE) M.quiet = 0;
+    if (S->wish) {
+        u32 wish = S->wish;
+        S->wish = 0;
+        M.quiet = 0;
+        obey(wish, now);
+    }
+    /* A key pressed over and over writes once, when the choice has settled. */
+    if (M.dirty && now - M.changed > 3 * SECOND) remember();
+    int dark = M.idle && M.quiet >= M.idle * 60u && !(S->active && S->hold) && SETTINGS[1] && SETTINGS[2];
+    if (M.dark && !dark) restart();
+    M.dark = dark;
+    int draw = dark ? 2 : turn(now);
     u32 spent = TIMER - now;
     M.calls++;
     M.spent += spent;
@@ -1216,6 +1369,7 @@ int mix_dispatch(void) {
         M.seen[1] = M.spent / (1000 * US);
         M.seen[2] = M.longest / US;
         M.second = now;
+        if (M.quiet < 60000) M.quiet++;
         M.calls = M.spent = M.longest = 0;
     }
     return draw;
@@ -1232,10 +1386,6 @@ static void take(u32 length, u32 crc) {
     M.length = length;
     M.crc = crc;
 }
-static void restart(void) {
-    if (M.run) M.keep = M.shown;
-    M.run = 0;
-}
 
 /* Tagged VIA packets. 0 = not ours, else the status byte of the reply. */
 int mix_packet(u8 *p) {
@@ -1251,8 +1401,11 @@ int mix_packet(u8 *p) {
         p[14] = M.mode;
         p[15] = M.fps;
         for (int i = 0; i < 4; i++) p[16 + i] = M.crc >> 8 * i;
-        p[20] = 8;
+        p[20] = 9;
         memcpy(p + 21, M.seen, sizeof M.seen);
+        p[27] = M.slot;
+        p[28] = M.idle;
+        p[29] = M.taken | M.dark << 1 | M.sound << 2;
     } else if (op < 60) {
         if (op == 32 && token != M.token) {
             M.token = token;
@@ -1262,24 +1415,30 @@ int mix_packet(u8 *p) {
         memcpy(M.upload + (op - 32) * 20, p + 12, 20);
         M.received |= 1u << (op - 32);
     } else if (op == 60) {
-        /* A repeated commit whose answer was lost: nothing left to do. */
-        if (!(!M.live && M.enabled && M.saved && M.length == length && M.crc == crc && M.mode == SETTINGS[1])) {
+        /* Byte 18: the slot. A repeated commit whose answer was lost: nothing left to do. */
+        if (p[18] >= SLOTS) return 0xee;
+        if (!(!M.live && M.slot == p[18] && M.enabled && M.saved && M.length == length && M.crc == crc && M.mode == SETTINGS[1])) {
             if (!complete(p, length, crc)) return 0xee;
             take(length, crc);
             restart();
             M.live = S->live = 0;
             M.mode = SETTINGS[1];
             M.enabled = 1;
+            M.taken = 0;
+            M.slot = M.prior = p[18];
             save();
+            if (M.saved) remember();
         }
     } else if (op == 61) {
-        if (M.saved && (M.enabled || M.error) && !clear_flag(0)) return 0xee;
-        M.enabled = M.error = 0;
-        if (!M.live) M.run = 0;
+        choose(OFF);
+        M.taken = 0;
+        remember();
     } else if (op == 62) {
         /* Live mix. Byte 18: seconds it plays on without a word from the
          * program, 19: brightness in %, 20: length of a turn in 20 us, 0 = as
          * built. Sent again it only keeps the mix going. */
+        if (M.taken && !(p[21] & 1)) return 0xee;   /* a key was pressed; 21 = 1: started anew */
+        M.taken = 0;
         if (!M.live || M.length != length || M.crc != crc) {
             if (!complete(p, length, crc)) return 0xee;
             /* The same effects with other settings run on without a jump. */
@@ -1299,6 +1458,34 @@ int mix_packet(u8 *p) {
         if (!M.live || !S->live || S->active) return 0xee;
         memcpy(M.input, p + 12, INPUTS);
         M.alive = M.heard = TIMER;
+    } else if (op == 64) {                  /* what is in slot [12]? */
+        Header h;
+        u32 n = p[12];
+        if (n >= SLOTS) return 0xee;
+        int there = filled(n, &h);
+        memset(p + 12, 0, 20);
+        p[12] = n;
+        p[13] = there | (there && h.off[1] == 0) << 1 | (n == M.slot && M.enabled) << 2;
+        if (there) {
+            p[14] = h.length;
+            p[15] = h.length >> 8;
+            memcpy(p + 16, &h.crc, 4);
+        }
+    } else if (op == 65) {                  /* play slot [12], 255 = none */
+        if (!choose(p[12])) return 0xee;
+        M.taken = 0;
+        remember();
+    } else if (op == 66) {                  /* 20 bytes of slot [12], block [13] */
+        Header h;
+        u32 n = p[12], at = p[13] * 20;
+        if (!filled(n, &h) || at >= h.length) return 0xee;
+        memset(p + 12, 0, 20);
+        flash_read(SLOT(n) + PAGE + at, h.length - at < 20 ? h.length - at : 20, p + 12);
+    } else if (op == 67) {                  /* minutes without typing until the light goes out */
+        if (p[12] > 60) return 0xee;
+        M.idle = p[12];
+        M.quiet = 0;
+        remember();
     } else {
         return 0xee;
     }
