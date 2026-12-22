@@ -14,6 +14,6 @@
 | [Nunito](https://github.com/googlefonts/nunito) | SIL OFL 1.1, see `fonts/OFL.txt` |
 | [PyInstaller](https://pyinstaller.org/) bootloader | GPL-2.0 with an exception for bundled programs |
 
-Qt is used under the LGPL. To run the program with another build of Qt, install it into the Python environment and start `python studio.py` or build the EXE again, as the README describes. Qt sources: <https://download.qt.io/official_releases/>.
+Qt is used under the LGPL. To run the program with another build of Qt, install it into the Python environment and start `python src/studio.py` or build the EXE again, as the README describes. Qt sources: <https://download.qt.io/official_releases/>.
 
 The factory firmware belongs to Wobkey and is not included.

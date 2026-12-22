@@ -1,10 +1,10 @@
 # Rainy Studio
 
-[Русский](README.md)
+[Русский](../README.md)
 
 A lighting editor for the **Wobkey Rainy 75 Pro** keyboard and an add-on to its firmware. The keyboard draws the effects itself, so they stay smooth over the cable and over the 2.4 GHz receiver.
 
-![Effects](docs/img/effects-en.png)
+![Effects](img/effects-en.png)
 
 > An unofficial project, not affiliated with Wobkey. This is a beta tested on a single keyboard. You install the firmware at your own risk.
 
@@ -20,7 +20,7 @@ A lighting editor for the **Wobkey Rainy 75 Pro** keyboard and an add-on to its 
 
 | Constructor | Colors |
 |---|---|
-| ![Constructor](docs/img/constructor-en.png) | ![Colors](docs/img/colors-en.png) |
+| ![Constructor](img/constructor-en.png) | ![Colors](img/colors-en.png) |
 
 ## Requirements
 
@@ -29,7 +29,7 @@ A lighting editor for the **Wobkey Rainy 75 Pro** keyboard and an add-on to its 
 
 ## Installation
 
-1. Download one of the two files from the [releases](../../releases) page:
+1. Download one of the two files from the [releases](https://github.com/GODIS00/RainyStudio/releases) page:
    - `RainyStudio-…-setup.exe`: the installer. It needs no administrator rights, adds the app to the Start menu, and the app starts faster.
    - `RainyStudio-…-portable.zip`: the archive. Unpack it and run `RainyStudio.exe`.
 
@@ -52,7 +52,7 @@ An interrupted update can disable the keyboard. [Recovery over SWS](https://gith
 **Back to the factory firmware:** click Factory V0111 on the same page, its CRC is `85e44b00`. The same from source:
 
 ```powershell
-python firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions).exe" --install stock
+python src/firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions).exe" --install stock
 ```
 
 ## If something does not work
@@ -70,19 +70,19 @@ You need Python 3.14.
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements-dev.txt
-python studio.py                                  # run
+pip install -r packaging/requirements-dev.txt
+python src/studio.py                              # run
 python -m unittest                                # tests, no keyboard needed
-python verify.py                                  # firmware check in a RISC-V emulator
+python tests/verify.py                            # firmware check in a RISC-V emulator
 pyinstaller packaging/RainyStudio.spec            # dist/RainyStudio.exe
 python packaging/release.py                       # installer, archive and their hashes in dist
 ```
 
 The installer needs [Inno Setup 7](https://jrsoftware.org/isdl.php).
 
-The tests and the firmware check need the factory image. Pass the official file once: `python firmware/update.py --source FILE`. Without it most of the tests are skipped.
+The tests and the firmware check need the factory image. Pass the official file once: `python src/firmware/update.py --source FILE`. Without it most of the tests are skipped.
 
-The firmware code is in `firmware/rainy.S` and `firmware/mix.c`. After changing effect parameters in `fx.py` run `python firmware/keys.py` first. `python firmware/build.py` rebuilds the patch and prints its hash, which goes into `firmware/update.py`.
+The firmware code is in `src/firmware/rainy.S` and `src/firmware/mix.c`. After changing effect parameters in `fx.py` run `python src/firmware/keys.py` first. `python src/firmware/build.py` rebuilds the patch and prints its hash, which goes into `src/firmware/update.py`.
 
 ## Credits
 
@@ -90,4 +90,4 @@ The firmware code is in `firmware/rainy.S` and `firmware/mix.c`. After changing 
 - [Nunito](https://github.com/googlefonts/nunito), the interface font, SIL OFL 1.1.
 - Early versions of the interface used the optics of [0kzh/glisse](https://github.com/0kzh/glisse) and [nikdelvin/liquid-glass](https://github.com/nikdelvin/liquid-glass).
 
-The code is released under the [MIT](LICENSE) license. Library licenses are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+The code is released under the [MIT](../LICENSE) license. Library licenses are listed in [THIRD-PARTY.md](THIRD-PARTY.md).

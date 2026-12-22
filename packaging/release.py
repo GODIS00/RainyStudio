@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 from version import VERSION  # noqa: E402
 
 NAME = "RainyStudio-" + VERSION
@@ -29,7 +29,8 @@ def compiler():
 def archive():
     target = DIST / (NAME + "-portable.zip")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
-        for path in (DIST / "RainyStudio.exe", ROOT / "packaging" / "README.txt", ROOT / "LICENSE", ROOT / "THIRD-PARTY.md"):
+        for path in (DIST / "RainyStudio.exe", ROOT / "packaging" / "README.txt", ROOT / "LICENSE",
+                     ROOT / "docs" / "THIRD-PARTY.md"):
             out.write(path, NAME + "/" + path.name)
     return target
 

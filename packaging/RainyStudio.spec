@@ -10,13 +10,14 @@ from PyInstaller.utils.win32.versioninfo import (
     FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
 
 ROOT = Path(SPECPATH).parent
-sys.path.insert(0, str(ROOT))
+SRC = ROOT / 'src'
+sys.path.insert(0, str(SRC))
 from version import VERSION
 
 datas, binaries, hiddenimports = collect_all('soundcard')
-datas += [(str(ROOT / 'fonts'), 'fonts'),
-          (str(ROOT / 'firmware' / '*.patch'), 'firmware'),
-          (str(ROOT / 'LICENSE'), 'licenses'), (str(ROOT / 'THIRD-PARTY.md'), 'licenses'),
+datas += [(str(SRC / 'fonts'), 'fonts'),
+          (str(SRC / 'firmware' / '*.patch'), 'firmware'),
+          (str(ROOT / 'LICENSE'), 'licenses'), (str(ROOT / 'docs' / 'THIRD-PARTY.md'), 'licenses'),
           (str(ROOT / 'packaging' / 'LGPL-3.0.txt'), 'licenses'), (str(ROOT / 'packaging' / 'GPL-3.0.txt'), 'licenses')]
 python = Path(sys.base_prefix) / 'LICENSE.txt'
 if python.exists():
@@ -35,9 +36,9 @@ info = VSVersionInfo(
         StringStruct('OriginalFilename', 'RainyStudio.exe')])]),
         VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 
-a = Analysis([str(ROOT / 'studio.py')], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hiddenimports)
+a = Analysis([str(SRC / 'studio.py')], pathex=[str(SRC)], binaries=binaries, datas=datas, hiddenimports=hiddenimports)
 pyz = PYZ(a.pure)
-look = dict(name='RainyStudio', console=False, upx=False, icon=str(ROOT / 'logo.ico'), version=info)
+look = dict(name='RainyStudio', console=False, upx=False, icon=str(SRC / 'logo.ico'), version=info)
 single = EXE(pyz, a.scripts, a.binaries, a.datas, [], **look)
 folder = COLLECT(EXE(pyz, a.scripts, [], exclude_binaries=True, **look), a.binaries, a.datas,
                  name='RainyStudio', upx=False)

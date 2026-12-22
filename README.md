@@ -1,6 +1,6 @@
 # Rainy Studio
 
-[English](README.en.md) · [Руководство](docs/guide.md)
+[English](docs/README.en.md) · [Руководство](docs/guide.md)
 
 Редактор подсветки для клавиатуры **Wobkey Rainy 75 Pro** и дополнение к её прошивке. Эффекты рисует сама клавиатура, поэтому они идут плавно и по кабелю, и через донгл 2,4 ГГц.
 
@@ -29,7 +29,7 @@
 
 ## Установка
 
-1. Скачай со страницы [релизов](../../releases) один из двух файлов:
+1. Скачай со страницы [релизов](https://github.com/GODIS00/RainyStudio/releases) один из двух файлов:
    - `RainyStudio-…-setup.exe`: установщик. Права администратора не нужны, программа появится в меню «Пуск» и запускается быстрее.
    - `RainyStudio-…-portable.zip`: архив. Распакуй и запусти `RainyStudio.exe`.
 
@@ -50,7 +50,7 @@
 **Вернуть заводскую:** там же нажми «Заводская V0111», её CRC `85e44b00`. То же самое из исходников:
 
 ```powershell
-python firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions).exe" --install stock
+python src/firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions).exe" --install stock
 ```
 
 ## Если что-то не работает
@@ -68,19 +68,19 @@ python firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements-dev.txt
-python studio.py                                  # запуск
+pip install -r packaging/requirements-dev.txt
+python src/studio.py                              # запуск
 python -m unittest                                # тесты, клавиатура не нужна
-python verify.py                                  # проверка прошивки в эмуляторе RISC-V
+python tests/verify.py                            # проверка прошивки в эмуляторе RISC-V
 pyinstaller packaging/RainyStudio.spec            # dist/RainyStudio.exe
 python packaging/release.py                       # установщик, архив и их хеши в dist
 ```
 
 Для установщика нужен [Inno Setup 7](https://jrsoftware.org/isdl.php).
 
-Тестам и проверке прошивки нужен заводской образ. Передай официальный файл один раз: `python firmware/update.py --source ФАЙЛ`. Без него почти все тесты пропускаются.
+Тестам и проверке прошивки нужен заводской образ. Передай официальный файл один раз: `python src/firmware/update.py --source ФАЙЛ`. Без него почти все тесты пропускаются.
 
-Код прошивки лежит в `firmware/rainy.S` и `firmware/mix.c`. Если менялись параметры эффектов в `fx.py`, сначала запусти `python firmware/keys.py`. `python firmware/build.py` пересобирает патч и печатает хеш, его нужно внести в `firmware/update.py`.
+Код прошивки лежит в `src/firmware/rainy.S` и `src/firmware/mix.c`. Если менялись параметры эффектов в `fx.py`, сначала запусти `python src/firmware/keys.py`. `python src/firmware/build.py` пересобирает патч и печатает хеш, его нужно внести в `src/firmware/update.py`.
 
 ## Благодарности
 
@@ -88,4 +88,4 @@ python packaging/release.py                       # установщик, арх
 - [Nunito](https://github.com/googlefonts/nunito), шрифт интерфейса, SIL OFL 1.1.
 - Ранние версии интерфейса использовали оптику [0kzh/glisse](https://github.com/0kzh/glisse) и [nikdelvin/liquid-glass](https://github.com/nikdelvin/liquid-glass).
 
-Код распространяется по лицензии [MIT](LICENSE). Лицензии библиотек перечислены в [THIRD-PARTY.md](THIRD-PARTY.md).
+Код распространяется по лицензии [MIT](LICENSE). Лицензии библиотек перечислены в [THIRD-PARTY.md](docs/THIRD-PARTY.md).

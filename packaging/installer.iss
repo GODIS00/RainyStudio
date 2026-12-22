@@ -19,7 +19,7 @@ AppMutex=RainyStudio
 CloseApplications=no
 ShowLanguageDialog=auto
 WizardStyle=modern dynamic
-SetupIconFile=..\logo.ico
+SetupIconFile=..\src\logo.ico
 UninstallDisplayIcon={app}\{#Exe}
 Compression=lzma2/max
 SolidCompression=yes
@@ -46,7 +46,7 @@ Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 Source: "..\dist\RainyStudio\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Exe}"

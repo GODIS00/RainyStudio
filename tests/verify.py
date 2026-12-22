@@ -1,6 +1,10 @@
 """Run the linked extension with Unicorn RV32. No device I/O."""
 import struct
+import sys
 import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from unicorn import Uc, UC_ARCH_RISCV, UC_MODE_RISCV32, UC_HOOK_CODE
 from unicorn.riscv_const import (UC_RISCV_REG_PC, UC_RISCV_REG_A0, UC_RISCV_REG_A1, UC_RISCV_REG_A2,
