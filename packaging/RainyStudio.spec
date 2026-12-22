@@ -36,7 +36,23 @@ info = VSVersionInfo(
         StringStruct('OriginalFilename', 'RainyStudio.exe')])]),
         VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 
-a = Analysis([str(SRC / 'studio.py')], pathex=[str(SRC)], binaries=binaries, datas=datas, hiddenimports=hiddenimports)
+a = Analysis([str(SRC / 'studio.py')], pathex=[str(SRC)], binaries=binaries, datas=datas, hiddenimports=hiddenimports,
+             excludes=['setuptools', '_distutils_hack', 'pkg_resources', 'PySide6.QtNetwork'])
+# What the hooks add and the program never loads. Less to read at the start, less to unpack.
+EXTRA = ('opengl32sw.dll', 'qdirect2d.dll', 'qminimal.dll', 'qoffscreen.dll', 'Qt6Network.dll', 'Qt6Svg.dll',
+         'qsvg.dll', 'qsvgicon.dll', 'qtiff.dll', 'qicns.dll', 'qtga.dll', 'qwbmp.dll', 'qtuiotouchplugin.dll',
+         'libcrypto-3-x64.dll', 'libssl-3-x64.dll')  # OpenSSL for Qt; Python has its own
+
+
+def needed(entry):
+    path = Path(entry[0])
+    if path.parent.name == 'translations' and path.suffix == '.qm':
+        return path.stem in ['qtbase_' + code for code in ('ru', 'pl', 'de', 'fr', 'es', 'fi', 'it')]
+    return path.name not in EXTRA and path.parent.name not in ('tls', 'networkinformation')
+
+
+a.binaries = [entry for entry in a.binaries if needed(entry)]
+a.datas = [entry for entry in a.datas if needed(entry)]
 pyz = PYZ(a.pure)
 look = dict(name='RainyStudio', console=False, upx=False, icon=str(SRC / 'logo.ico'), version=info)
 single = EXE(pyz, a.scripts, a.binaries, a.datas, [], **look)

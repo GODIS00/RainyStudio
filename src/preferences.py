@@ -72,7 +72,7 @@ def glyph(code, color="#c1c6d3"):
     icon = QPixmap(64, 64)
     icon.fill(Qt.transparent)
     with QPainter(icon) as painter:
-        font = QFont(theme.ICON_FONTS)
+        font = QFont(theme.icon_font())
         font.setPixelSize(54)
         painter.setFont(font)
         painter.setPen(QColor(color))

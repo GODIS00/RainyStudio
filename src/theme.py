@@ -8,7 +8,19 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QImage, QPainter
 FONT = "Nunito ExtraBlack"
 # Windows 10 has no Segoe Fluent Icons; the older font has the same signs.
 ICON_FONTS = ["Segoe Fluent Icons", "Segoe MDL2 Assets"]
-ICONS = ", ".join(f'"{name}"' for name in ICON_FONTS)
+
+
+def icon_font():
+    # One name, and one that exists: a list of families, or a missing one, makes Qt
+    # look through the names of every font in Windows, a third of a second at the start.
+    global _icon_font
+    if _icon_font is None:
+        there = QFontDatabase.families()
+        _icon_font = next((name for name in ICON_FONTS if name in there), ICON_FONTS[-1])
+    return _icon_font
+
+
+_icon_font = None
 
 
 def install_font(app):
@@ -153,8 +165,9 @@ def stylesheet(c):
     hover_grad = QColor(a).lighter(108).name()
     tint = QColor(a).lighter(135).name()
     sw = switch_images(c)
+    icons = icon_font()
     return f"""
-* {{ font-family: "{FONT}", "Segoe UI"; }}
+* {{ font-family: "{FONT}"; }}
 QWidget {{ color:{TEXT}; font-size:13px; }}
 QWidget#main {{ background:{BG}; }}
 QDialog, QMessageBox, QInputDialog, QColorDialog {{ background:{CARD}; }}
@@ -175,7 +188,7 @@ QLabel#step[stage="done"] {{ background:{rgba(GOOD, 0.16)}; color:{GOOD}; }}
 QLabel#heading[stage="later"] {{ color:{MUTED}; }}
 QPushButton#tile {{ background:{CARD}; border:1px solid {LINE}; border-radius:16px; padding:0; min-height:106px; }}
 QPushButton#tile:hover, QPushButton#tile:focus {{ background:{HIGH}; border-color:{a}; }}
-QLabel#tileGlyph {{ font: 20px {ICONS}; color:{tint}; }}
+QLabel#tileGlyph {{ font: 20px "{icons}"; color:{tint}; }}
 
 QFrame#card {{ background:{CARD}; border-radius:16px; border:1px solid {LINE}; }}
 QFrame#tabbar {{ background:{CARD}; border-radius:16px; border:1px solid {LINE}; }}
@@ -205,12 +218,12 @@ QPushButton#tonal:disabled {{ background:{LOW}; color:#5b5d69; border-color:{LIN
 QPushButton#tonal[current="true"] {{ background:{grad}; color:white; }}
 QPushButton#text, QPushButton#quiet {{ background:transparent; color:{tint}; padding:4px 8px; }}
 QPushButton#text:hover, QPushButton#quiet:hover {{ background:{HIGH}; color:white; }}
-QPushButton#glyph {{ font: bold 17px {ICONS}; background:{CARD}; border:1px solid {LINE};
+QPushButton#glyph {{ font: bold 17px "{icons}"; background:{CARD}; border:1px solid {LINE};
   border-radius:10px; padding:5px; min-width:18px; color:{MUTED}; }}
 QPushButton#glyph:hover {{ background:{HIGH}; color:{TEXT}; }}
 QPushButton#caption, QPushButton#captionClose {{
   background:transparent; color:{TEXT}; border:none; border-radius:9px;
-  padding:0; font: 11px {ICONS};
+  padding:0; font: 11px "{icons}";
 }}
 QPushButton#caption:hover {{ background:{HIGHEST}; }}
 QPushButton#caption:pressed {{ background:{HIGH}; }}

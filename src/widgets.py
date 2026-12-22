@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from profiles import KEYS, PRESETS, mix
 from languages import tr
-from theme import FONT, ICON_FONTS
+from theme import FONT, icon_font
 
 NO_PEN = Qt.PenStyle.NoPen
 CENTER = Qt.AlignmentFlag.AlignCenter
@@ -562,7 +562,7 @@ class NavButton(QAbstractButton):
                 p.setBrush(hover)
                 p.setPen(NO_PEN)
                 p.drawRoundedRect(pill, 16, 16)
-            icon = QFont(ICON_FONTS)
+            icon = QFont(icon_font())
             icon.setPixelSize(20)
             p.setFont(icon)
             p.setPen(QColor(c.get("onSecondaryContainer" if self.isChecked() else "onSurfaceVariant", "#ccc")))

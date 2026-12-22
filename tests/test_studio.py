@@ -913,7 +913,7 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(window.effects.title.fontInfo().family(), "Nunito ExtraBlack")
             self.assertEqual(window.effects.list.fontInfo().family(), "Nunito ExtraBlack")
             # What the system resolves this to depends on Windows (10 has only the second).
-            self.assertEqual(window.close_button.font().families(), ["Segoe Fluent Icons", "Segoe MDL2 Assets"])
+            self.assertEqual(window.close_button.font().families(), [studio.theme.icon_font()])
             self.assertFalse(window.hasHeightForWidth())
             self.assertEqual(window.frame_hit(QPoint(2, 2)), 13)
             self.assertEqual(window.frame_hit(QPoint(50, 8)), 2)
