@@ -2,7 +2,7 @@
 
 # Rainy Studio — Wobkey Rainy75 Pro RGB lighting software & firmware
 
-[Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Русский](docs/README.ru.md)
+[Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [Русский](docs/README.ru.md)
 
 Rainy Studio is unofficial Windows software for the **Wobkey Rainy 75 Pro**. Set per-key RGB colors, combine up to six lighting effects and save an animation to the keyboard. With the Rainy Studio firmware, it plays over USB or 2.4 GHz wireless even after you close the app.
 
