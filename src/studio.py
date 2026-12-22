@@ -1,6 +1,7 @@
 """Rainy Studio desktop RGB editor."""
 
 import ctypes
+import os
 import re
 import sys
 import time
@@ -24,7 +25,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QSystemTrayIcon,
@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 import journal
+import looks
 import protocol
 from automation import Automation, RuleFrame, POWER_DEFAULTS
 from version import VERSION
@@ -40,6 +41,7 @@ from configs import Transfer
 from profiles import read_json
 from languages import tr, localize, install_locale
 from preferences import Preferences, finish_restart
+from device import OFFLINE, Assistant
 from native import EFFECTS
 from pages import Effects, Hotkeys, KeysPage, segmented
 from profiles import (
@@ -55,7 +57,7 @@ from profiles import (
 )
 import theme
 from glass import paint_shadows, shadow_shapes
-from widgets import Keyboard, NavButton, Picker, SmoothSlider, Thumbnail, logo
+from widgets import Keyboard, NavButton, Picker, SmoothSlider, Strip, Thumbnail, logo
 
 STATE = PROFILE.with_name("studio.json")
 HINTS = {
@@ -196,10 +198,11 @@ class Connection(QObject):
             except (protocol.LinkError, OSError) as exc:
                 result = None
                 error = str(exc)
-            except (ValueError, RuntimeError) as exc:
+            except Exception as exc:
+                # Keep the queue alive and release the UI after unexpected device errors.
                 journal.LOG.exception("%s failed", action)
                 result = None
-                error = str(exc)
+                error = str(exc) or type(exc).__name__
             if action in ("animate", "mirror"):
                 time.sleep(max(0.0, started + self.PERIOD - time.monotonic()))
             with self.wake:
@@ -244,6 +247,8 @@ class Studio(QWidget):
         self.tray_hint = False
         self.rules = {}
         self.power = POWER_DEFAULTS.copy()
+        self.updates = {"auto": False, "last": 0, "told": ""}
+        self.after_exit = None  # an installer to start when the program has finished
         self.retrying = False
         self.retry_timer = QTimer(self, singleShot=True, interval=3500)
         self.retry_timer.timeout.connect(self.retry)
@@ -303,7 +308,10 @@ class Studio(QWidget):
         self.automation = Automation(self)
         self.settings_page = Preferences(self)
         self.pages.addWidget(self.settings_page)
+        self.assistant = Assistant(self)
+        self.pages.addWidget(self.assistant)
         self.setup_frame()
+        self.setAcceptDrops(True)
         self.monitor.start()
         self.switch(0)
         # Keys pressed on the real keyboard press in on every board on screen.
@@ -320,8 +328,8 @@ class Studio(QWidget):
             ("Ctrl+Z", self.undo),
             ("Ctrl+Y", self.redo),
             ("Ctrl+Shift+Z", self.redo),
-            ("Ctrl+S", self.save_named),
-            ("Ctrl+O", self.load_file),
+            ("Ctrl+S", self.save_any),
+            ("Ctrl+O", self.open_any),
             ("Ctrl+Return", self.primary),
             ("Escape", lambda: self.board.select([])),
             ("Delete", self.clear_group),
@@ -361,6 +369,8 @@ class Studio(QWidget):
         from widgets import ConnectionBadge, BatteryBadge
         self.port = ConnectionBadge(tr("Проверяю связь…"))
         self.port.setProperty("offline", True)
+        self.port.setToolTip("Устройство")
+        self.port.clicked.connect(self.open_device)
         top.addWidget(self.port)
         self.battery_badge = BatteryBadge()
         self.battery_badge.clicked.connect(self.open_battery)
@@ -422,7 +432,8 @@ class Studio(QWidget):
                 return 16 if left else 17 if right else 15
             if left or right:
                 return 10 if left else 11
-        if y < self.pages.y() and isinstance(self.childAt(point), (QLabel, type(None))):
+        if y < self.pages.y() and isinstance(self.childAt(point), (QLabel, type(None))) \
+                and self.childAt(point) is not self.port:
             return 2  # HTCAPTION: move the window by its logo or empty header space
         return 1  # HTCLIENT
 
@@ -432,6 +443,16 @@ class Studio(QWidget):
                 self.switch(4)
             self.settings_page.stack.setCurrentIndex(1)
 
+    def open_device(self):
+        """The connection badge: help when there is no keyboard, facts when there is."""
+        if self.updating:
+            return
+        if self.port.property("offline") or self.active is None:
+            self.switch(5)
+        else:
+            self.switch(4)
+            self.settings_page.stack.setCurrentIndex(5)
+
     def preferences(self):
         self.switch(self.previous_page if self.pages.currentIndex() == 4 else 4)
 
@@ -440,7 +461,7 @@ class Studio(QWidget):
             if not self.pages.isAncestorOf(widget) and widget not in (self.minimize_button, self.maximize_button):
                 widget.setEnabled(not locked)
         for shortcut in self.findChildren(QShortcut):
-            shortcut.setEnabled(not locked and self.pages.currentIndex() != 4)
+            shortcut.setEnabled(not locked and self.pages.currentIndex() < 4)
 
     def theme_menu(self):
         from PySide6.QtCore import QRectF
@@ -496,9 +517,10 @@ class Studio(QWidget):
         if self.updating:
             return
         previous = self.pages.currentIndex()
-        if index == 4:
-            if previous != 4:
+        if index >= 4:
+            if previous < 4:
                 self.previous_page = previous
+            if index == 4 and previous != 4:
                 self.settings_page.stack.setCurrentIndex(0)
             self.tabs.setExclusive(False)
             for tab in self.tabs.buttons():
@@ -508,7 +530,7 @@ class Studio(QWidget):
             self.tabs.button(index).setChecked(True)
         self.pages.setCurrentIndex(index)
         for shortcut in self.findChildren(QShortcut):
-            shortcut.setEnabled(index != 4)
+            shortcut.setEnabled(index < 4)
         if previous != index and self.isVisible():
             from PySide6.QtCore import QPropertyAnimation
             from PySide6.QtWidgets import QGraphicsOpacityEffect
@@ -544,8 +566,14 @@ class Studio(QWidget):
         elif index == 3:
             self.hotkeys.save()
 
+    # The second copy sends this to the first one and leaves.
+    SHOW = ctypes.windll.user32.RegisterWindowMessageW("RainyStudio.Show")
+
     def nativeEvent(self, kind, message):
         msg = wintypes.MSG.from_address(int(message))
+        if self.SHOW and msg.message == self.SHOW and hasattr(self, "automation"):
+            QTimer.singleShot(0, self.reveal)
+            return True, 0
         if msg.message == 0x218 and msg.wParam in (7, 18) and hasattr(self, "automation"):
             self.retry_timer.start(1400)
         if msg.message == 0x83:  # WM_NCCALCSIZE: paint right up to the frame
@@ -616,17 +644,15 @@ class Studio(QWidget):
             button("+  Сохранить", self.save_named, "Сохранить профиль   Ctrl+S", "quiet")
         )
         line.addWidget(button("\ue712", self.profile_menu, "Импорт, экспорт и удаление", "glyph"))
-        self.scroll = QScrollArea()
+        self.scroll = Strip(Thumbnail.WIDTH + 6)
         line.addWidget(button("\ue76b", lambda: self.scroll_by(-1), "Предыдущие профили", "glyph"))
         line.addWidget(button("\ue76c", lambda: self.scroll_by(1), "Следующие профили", "glyph"))
         self.scroll.setFixedHeight(90)
-        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll.setWidgetResizable(True)
         column.addWidget(self.scroll)
 
     def scroll_by(self, step):
-        bar = self.scroll.horizontalScrollBar()
-        bar.setValue(bar.value() + step * (Thumbnail.WIDTH + self.scroll.widget().layout().spacing()))
+        self.scroll.move_by(step * self.scroll.step)
 
     def color_panel(self, middle):
         panel = QFrame()
@@ -712,10 +738,9 @@ class Studio(QWidget):
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
         self.tray.setToolTip("Rainy Studio")
         menu = QMenu(self)
-        menu.addAction(tr("Открыть редактор"), self.reveal)
-        menu.addAction(tr("Применить профиль"), self.send)
-        menu.addAction(tr("Выход"), self.quit_app)
+        menu.aboutToShow.connect(self.tray_menu)
         self.tray.setContextMenu(menu)
+        self.tray_menu()
         self.tray.activated.connect(
             lambda reason: (
                 self.reveal()
@@ -729,6 +754,41 @@ class Studio(QWidget):
         )
         if self.tray.isSystemTrayAvailable():
             self.tray.show()
+
+    stored = None  # the mixes in the keyboard (firmware V9): not asked for yet
+
+    def tray_menu(self):
+        """Made anew each time it opens: mixes and the language change meanwhile."""
+        import mix
+        from ready import MIXES
+
+        def entry(where, name, *call):
+            where.addAction(name.replace("&", "&&"), lambda checked=False: call[0](*call[1:]))
+
+        menu = self.tray.contextMenu()
+        for old in menu.findChildren(QMenu, options=Qt.FindDirectChildrenOnly):
+            old.deleteLater()
+        menu.clear()
+        entry(menu, tr("Открыть редактор"), self.reveal)
+        entry(menu, tr("Применить профиль"), self.send)
+        menu.addSeparator()
+        own = self.effects.layers.presets
+        mine = menu.addMenu(tr("Миксы"))
+        mine.setEnabled(not self.effects.locked)
+        for name, items in own.items():
+            entry(mine, name, self.play_mix, items)
+        if own:
+            mine.addSeparator()
+        for name, items in MIXES.items():
+            entry(mine, tr(name), self.play_mix, items)
+        filled = [n for n, state in enumerate(self.stored or []) if state["filled"]]
+        if filled and self.online and protocol.LINK.streamer.version >= 9:
+            kept = menu.addMenu(tr("Миксы в клавиатуре"))
+            for n in filled:
+                entry(kept, f"{n + 1}   {mix.title(self.stored[n].get('blob'))}", self.choose_mix, n)
+        entry(menu, tr("Штатные эффекты"), self.stock)
+        menu.addSeparator()
+        entry(menu, tr("Выход"), self.quit_app)
 
     def change_language(self, index):
         import languages
@@ -744,13 +804,12 @@ class Studio(QWidget):
         page = self.settings_page
         for i, key in enumerate(("Не запускать", "Открывать главное окно", "Запускать в трее")):
             page.startup.setItemText(i, tr(key))
-        for action, key in zip(self.tray.contextMenu().actions(),
-                               ("Открыть редактор", "Применить профиль", "Выход")):
-            action.setText(tr(key))
+        self.tray_menu()
         note = getattr(self.effects.board, "note", "")
         self.effects.board.note = tr(reverse.get(note, note))
         self.effects.retranslate()
         self.hotkeys.refresh()
+        page.updates.retranslate()
         self.fn.searched(self.fn.search.text())
         if self.fn.codes:
             self.fn.redraw()
@@ -892,11 +951,29 @@ class Studio(QWidget):
         if self.pages.currentIndex() == 2:
             self.fn.undo_layout()
             return
+        if self.pages.currentIndex() == 0:
+            if self.building():
+                self.effects.layers.undo()
+            return
         if self.history:
             self.future.append(self.current())
             self.display(*self.history.pop())
 
+    def building(self):
+        """The constructor is on screen: the shortcuts are about its layers."""
+        return self.pages.currentIndex() == 0 and not self.effects.layers.isHidden()
+
+    def save_any(self):
+        self.effects.layers.save() if self.building() else self.save_named()
+
+    def open_any(self):
+        self.effects.layers.open_menu() if self.building() else self.load_file()
+
     def redo(self):
+        if self.pages.currentIndex() == 0:
+            if self.building():
+                self.effects.layers.redo()
+            return
         if self.future:
             self.history.append(self.current())
             self.display(*self.future.pop())
@@ -929,7 +1006,10 @@ class Studio(QWidget):
                 self.level = max(0, min(100, int(data["brightness"])))
                 self.brightness.setValue(self.level)
                 self.auto.setChecked(bool(data.get("auto")))
-                self.effects.set_cfg(data.get("pc"))
+                effects = data.get("pc")
+                if isinstance(effects, dict) and data.get("pc_running") == "stack":
+                    effects = {**effects, "blank": True}  # it is playing: keep it, whatever it is
+                self.effects.set_cfg(effects)
                 if isinstance(data.get("gradient"), str) and QColor(data["gradient"]).isValid():
                     self.seed_auto = bool(data.get("accent_auto"))
                     self.apply_theme(data["gradient"] if data.get("flat") else theme.DEFAULT_SEED)
@@ -940,6 +1020,10 @@ class Studio(QWidget):
                         if type(v) is type(default) and (type(v) is bool or
                             (10 if key=="interval" else 0 if key.startswith("alert") else 1) <= v <= 100):
                             self.power[key] = v
+                updates = data.get("updates")
+                if isinstance(updates, dict):
+                    self.updates.update({k: v for k, v in updates.items()
+                                         if k in self.updates and type(v) is type(self.updates[k])})
                 rules = data.get("rules")
                 if isinstance(rules, dict):
                     self.rules = {k:v for k,v in rules.items() if k.endswith(".exe") and isinstance(v,str)}
@@ -971,6 +1055,7 @@ class Studio(QWidget):
             "last": self.last_frame.hex() if self.last_frame else None,
             "pc": self.effects.export_cfg(), "gradient": self.seed, "flat": True,
             "pc_running": self.running_effect(), "accent_auto": self.seed_auto,
+            "updates": self.updates,
         }
 
     def persist(self):
@@ -1031,10 +1116,13 @@ class Studio(QWidget):
         menu = QMenu(self)
         menu.addAction(tr("Импорт из JSON…"), self.load_file)
         menu.addAction(tr("Экспорт в JSON…"), self.export_file)
+        menu.addSeparator()
+        menu.addAction(tr("Импорт") + "  .rainy…", lambda: looks.load(self))
+        menu.addAction(tr("Экспорт") + "  .rainy…", lambda: looks.save(self))
         if self.library:
             remove = menu.addMenu(tr("Удалить профиль"))
             for name in self.library:
-                remove.addAction(name, lambda checked=False, n=name: self.remove_profile(n))
+                remove.addAction(name.replace("&", "&&"), lambda checked=False, n=name: self.remove_profile(n))
         menu.exec(QCursor.pos())
 
     def remove_profile(self, name):
@@ -1043,7 +1131,9 @@ class Studio(QWidget):
             == QMessageBox.StandardButton.Yes
         ):
             self.library.pop(name)
+            self.rules = {exe: profile for exe, profile in self.rules.items() if profile != name}
             self.rebuild_profiles()
+            self.automation.schedule()
             self.persist()
 
     def load_file(self):
@@ -1072,7 +1162,13 @@ class Studio(QWidget):
 
     def update_port(self):
         value = tr(self.last_port)
-        if not self.online or not value:
+        if not value:
+            return
+        self.ambient_from()  # the badge moves the tabs, their shadow goes along
+        if not self.online:
+            # Factory firmware: it answers, there is just nothing to steer.
+            if not self.port.property("offline"):
+                self.port.setText(value)
             return
         status = self.automation.status()
         self.battery_badge.display(self.automation.level,
@@ -1160,7 +1256,7 @@ class Studio(QWidget):
         QTimer.singleShot(0, lambda: self.ambient_from(self.current_board()))
 
     def current_board(self):
-        return [self.effects.board, self.board, self.fn.board, self.board, self.board][self.pages.currentIndex()]
+        return [self.effects.board, self.board, self.fn.board, *[self.board] * 3][self.pages.currentIndex()]
 
     def stock(self, mix_too=True):
         """Back to the keyboard's own lighting. mix_too: a stored mix goes off as well."""
@@ -1172,7 +1268,9 @@ class Studio(QWidget):
         self.notify("Включаю штатные эффекты…")
         self.connection.submit("reset", "stock" if mix_too else None)
 
-    def keep_mix(self, blob):
+    slots = None  # the open window of the stored mixes
+
+    def keep_mix(self, blob, slot=0):
         """The constructor's mix moves into the keyboard and plays without the program."""
         if self.updating or self.exiting or self.transfer.writing:
             return
@@ -1182,13 +1280,113 @@ class Studio(QWidget):
         self.live.setChecked(False)
         self.live_timer.stop()
         self.notify("Записываю микс в клавиатуру…")
-        self.connection.submit("keep_mix", blob)
+        self.connection.submit("keep_mix", (blob, slot) if slot else blob)
+
+    def taken(self, rule=False):
+        """A mix key was pressed: the keyboard's own mix goes before the program."""
+        self.automation.resting = False
+        if rule:
+            return
+        self.resume_effect = None
+        self.retrying = False
+        self.effects.stop()
+        self.live.setChecked(False)
+        self.live_timer.stop()
+        self.last_frame = None
+        self.persist()
+        self.notify("Микс выбран на клавиатуре")
+
+    def choose_mix(self, n):
+        """Plays a mix from the keyboard's memory, protocol.NOBODY = the stock effects."""
+        if self.updating or self.exiting or self.transfer.writing:
+            return
+        self.resume_effect = None
+        self.retrying = False
+        self.effects.stop()
+        self.live.setChecked(False)
+        self.live_timer.stop()
+        self.connection.submit("choose", n)
+
+    def open_mix(self, items):
+        """A mix from a file or a menu goes into the constructor. Ctrl+Z brings back what was there."""
+        self.switch(0)
+        self.effects.layers.show_items(items)
+        if self.effects.locked:
+            self.notify("Для отправки нужна прошивка Rainy Studio")
+            return
+        self.effects.select_mode(("pc", -1))
+        self.effects.layer_view(True)
+        self.effects.refresh()
+
+    def play_mix(self, items):
+        """The same, and the keyboard plays it."""
+        if self.updating or self.exiting or self.transfer.writing:
+            return
+        effects = self.effects
+        if effects.locked:
+            self.notify("Для отправки нужна прошивка Rainy Studio")
+            return
+        effects.layers.show_items(items)
+        self.resume_effect = None
+        effects.select_mode(("pc", -1))
+        if not effects.streaming:
+            effects.send()
+
+    def dragEnterEvent(self, event):
+        if self.dropped(event):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        path = self.dropped(event)
+        if path:
+            event.acceptProposedAction()
+            QTimer.singleShot(0, lambda: looks.load(self, path))  # Explorer waits for this call to end
+
+    @staticmethod
+    def dropped(event):
+        paths = [url.toLocalFile() for url in event.mimeData().urls()]
+        return paths[0] if len(paths) == 1 and paths[0].lower().endswith(looks.SUFFIX) else None
+
+    def circumstances(self):
+        """For the journal: what the keyboard and its user were doing."""
+        import fx
+
+        level, seen = self.automation.level, fx.PRESSES.at
+        return ", ".join((
+            f"battery {'?' if level is None else level}",
+            "cable power" if self.automation.powered else "no cable power",
+            "effect " + (self.running_effect() or "-" if self.effects.streaming else "-"),
+            f"last key {time.monotonic() - seen:.0f} s ago" if seen else "no key seen",
+        ))
 
     def received(self, action, frame, result, error):
         if self.updating:
             return
+        if protocol.LINK.news:
+            self.link.note(protocol.LINK.news, self.circumstances())
         if action == "battery":
             self.automation.consume(result[2] if result and result[1] is not None else None)
+            if self.exiting and not self.connection.running:
+                self.close()
+            return
+        if result is not None and isinstance(result[2], str) and result[2] == protocol.TAKEN:
+            self.taken(isinstance(frame, RuleFrame))
+            result = (result[0], result[1], False)
+            if action in ("rest", "lamp"):
+                return
+        if action == "slots" and result is not None:
+            self.stored = result[2]
+        if self.slots is not None:
+            self.slots.received(action, result, error)
+        elif action == "keep_mix" and result is not None:
+            self.stored = None  # read again in a quiet moment
+        if action in ("slots", "idle") and result is not None:
+            if self.exiting and not self.connection.running:
+                self.close()
+            return
+        if action == "inspect" or (action == "lamp" and result is not None):
+            device = self.settings_page.device
+            device.inspected(result) if action == "inspect" else device.lit(result)
             if self.exiting and not self.connection.running:
                 self.close()
             return
@@ -1200,7 +1398,7 @@ class Studio(QWidget):
         if action == "restore_keys":
             self.transfer.writing = False
         if action == "fn" and self.transfer.pending:
-            if result is None or result[1] is None or self.exiting:
+            if result is None or not result[2] or self.exiting:
                 self.fn.busy(False)
                 if self.transfer.offline() and not self.exiting:
                     return
@@ -1225,6 +1423,7 @@ class Studio(QWidget):
         if result is None:
             if action in ("assign", "assign_knob", "restore_keys", "fn"):
                 self.fn.busy(False)
+            self.fn.absent(OFFLINE)
             if action in ("assign", "assign_knob", "restore_keys"):
                 self.fn.undo_pending = False
             if (action in ("animate", "play") and self.effects.streaming) or isinstance(frame, RuleFrame):
@@ -1239,6 +1438,7 @@ class Studio(QWidget):
             self.port.style().unpolish(self.port)
             self.port.style().polish(self.port)
             self.port.setText(tr("○  Нет связи").removeprefix("○  "))
+            self.ambient_from()
             self.online = False
             self.automation.clear()
             self.notify(error)
@@ -1253,15 +1453,21 @@ class Studio(QWidget):
             self.active = active
             was_online = self.online
             self.online = active is not None
+            self.effects.lock(not self.online)
             if had_change or not was_online:
                 self.automation.clear()
                 self.automation.schedule()
                 self.update_port()
-            if not self.online:
-                self.fn.undo_pending = False
+                if action != "fn" and self.pages.currentIndex() == 2 and not self.fn.codes:
+                    self.connection.submit("fn")
+            if not self.online and action not in protocol.VIA_ACTIONS:
+                # Factory firmware: its own effects and the layout, nothing of ours.
                 if action in ("animate", "play"):
                     self.effects.stop()
-                self.notify("Для отправки нужна прошивка Rainy Studio")
+                if action in ("animate", "play", "send", "keep_mix"):
+                    self.notify("Для отправки нужна прошивка Rainy Studio")
+                elif had_change or self.status.text() == tr("Проверяю подключение…"):
+                    self.notify("Заводская прошивка: доступны штатные эффекты и раскладка")
             elif isinstance(frame, RuleFrame):
                 self.notify(tr("Профиль") + " · " + str(self.automation.active or ""))
             elif action == "animate":
@@ -1292,6 +1498,13 @@ class Studio(QWidget):
                 self.last_frame = None
                 self.persist()
                 self.notify(error or "Микс играет сам. Программу можно закрыть.")
+            elif action == "choose":
+                self.last_frame = None
+                self.persist()
+                self.notify("Микс из памяти клавиатуры" if protocol.LINK.mix else "Штатные эффекты включены")
+            elif action == "mix_keys":
+                self.fn.load(changed[0])
+                self.notify("Назначение записано в клавиатуру и проверено")
             elif action in ("settings", "effects"):
                 if action == "effects" or not self.effects.dirty:
                     self.effects.load(changed)
@@ -1406,13 +1619,17 @@ class Studio(QWidget):
 
     def running_effect(self):
         effect = self.effects.current_effect()
+        if self.effects.streaming and self.effects.pc_kind() == -1:
+            return "stack"
         if self.effects.streaming and effect is not None:
-            return "stack" if self.effects.pc_kind()==-1 else effect.id
+            return effect.id
         return self.resume_effect
 
     def resume(self):
         import fx
 
+        if self.effects.locked:
+            return  # it waits for our firmware
         if self.resume_effect == "stack" and not self.effects.streaming:
             self.resume_effect = None
             self.effects.select_mode(("pc",-1))
@@ -1466,7 +1683,28 @@ class Studio(QWidget):
         QApplication.quit()
 
 
+def fit(area, dpi):
+    """How much smaller everything must be so that the smallest window fits into the
+    free part of the screen, given in pixels. 1.0 on nearly every PC."""
+    room = min(area[0] / (980 * dpi / 96), area[1] / (630 * dpi / 96))
+    return max(0.5, int(room * 100) / 100) if room < 1 else 1.0
+
+
+def fit_screen():
+    """A 15 inch Full HD screen at 200 % has room for 960 x 516 units only."""
+    if "QT_SCALE_FACTOR" in os.environ:
+        return
+    user = ctypes.windll.user32
+    user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # what Qt does as well, a moment later
+    area = wintypes.RECT()
+    if user.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0):  # SPI_GETWORKAREA
+        factor = fit((area.right - area.left, area.bottom - area.top), user.GetDpiForSystem())
+        if factor < 1:
+            os.environ["QT_SCALE_FACTOR"] = str(factor)
+
+
 if __name__ == "__main__":
+    fit_screen()
     app = QApplication(sys.argv)
     translator = install_locale(app)
     app.setApplicationName("Rainy Studio")
@@ -1475,14 +1713,18 @@ if __name__ == "__main__":
     PROFILE.parent.mkdir(parents=True, exist_ok=True)
     guard = QLockFile(str(PROFILE.with_name("studio.lock")))
     if not guard.tryLock(0):
-        QMessageBox.information(
-            None, "Rainy Studio", tr("Редактор уже запущен. Проверь значок в трее.")
-        )
+        # Bring the running one to the front, wherever it hides.
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        ctypes.windll.user32.PostMessageW(wintypes.HWND(0xFFFF), Studio.SHOW, wintypes.WPARAM(0), wintypes.LPARAM(0))
         sys.exit()
     # The installer looks for this name and asks to close the program first.
-    ctypes.windll.kernel32.CreateMutexW(None, False, "RainyStudio")
+    ctypes.windll.kernel32.CreateMutexW.restype = ctypes.c_void_p
+    running = ctypes.windll.kernel32.CreateMutexW(None, False, "RainyStudio")
     journal.start()
+    fresh = not STATE.exists() and not PROFILE.exists()
     window = Studio()
+    if fresh:
+        window.switch(5)
     if "--tray" in sys.argv and window.tray.isVisible():
         # Started with Windows: stay in the tray and put the colours back.
         QTimer.singleShot(2500, window.probe)
@@ -1491,4 +1733,9 @@ if __name__ == "__main__":
     code = app.exec()
     if window.restart:
         finish_restart(window.restart, guard, set_startup)
+    elif window.after_exit:
+        from updater import launch
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(running))  # or the installer finds us still here
+        guard.unlock()
+        launch(*window.after_exit)
     sys.exit(code)

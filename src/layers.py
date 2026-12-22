@@ -26,26 +26,36 @@ def layer(effect, opacity=100, blend=2, keys=ALL, **params):
                 keys=sorted(keys), params=params)
 
 
-def initial():
+def demo():
+    """What the constructor used to open with. It starts empty now."""
     return [layer("trail", 100, 2, stops=["#ffffff"]),
             layer("gradient", 90, 0, GROUPS["WASD"], stops=["#ff2745"], pattern=4),
             layer("aurora", 65, 0)]
 
 
 def checked(data):
+    """Layers from the settings. Nothing is a mix as well: the one everybody starts with."""
+    try:
+        return strict(data) if data else []
+    except ValueError:
+        return []
+
+
+def strict(data):
+    """Layers from a file. ValueError when it is not a mix at all."""
     if not isinstance(data, list) or not 1 <= len(data) <= LIMIT:
-        return initial()
+        raise ValueError("Invalid layers")
     out = []
     for row in data:
         if not isinstance(row, dict) or not isinstance(row.get("effect"),str) or row["effect"] not in CATALOG:
-            return initial()
+            raise ValueError("Invalid layers")
         effect = CATALOG[row["effect"]]()
         keys = row.get("keys")
         if not isinstance(keys,list) or len(keys)>fx.N or any(type(k)!=int or k not in ALL for k in keys):
-            return initial()
+            raise ValueError("Invalid layers")
         params = row.get("params")
         if not isinstance(params,dict):
-            return initial()
+            raise ValueError("Invalid layers")
         values = {p.key:p.check(params[p.key]) for p in effect.params if p.key in params}
         colors = params.get("stops")
         if effect.palette and isinstance(colors,list) and 1 <= len(colors) <= 6 and all(

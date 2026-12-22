@@ -161,7 +161,7 @@ class StreamingTests(unittest.TestCase):
             with self.assertRaises(protocol.LinkError):
                 link.run("keep_mix", blob)
             link.streamer.version = protocol.version(board)
-            self.assertEqual(link.streamer.version, 8)
+            self.assertEqual(link.streamer.version, 9)
             frame = bytes(range(243))
             link.run("animate", frame)
             self.assertEqual(shown(), scale(frame, 9))
@@ -277,6 +277,7 @@ class InterfaceTests(unittest.TestCase):
 
     def test_layers(self):
         import json
+        import layers
         with patch.object(studio.Connection, "submit") as submit, patch.object(
             studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
         ):
@@ -286,6 +287,7 @@ class InterfaceTests(unittest.TestCase):
                 e.builder.click()
                 panel = e.layers
                 self.assertEqual(e.pc_kind(), -1)
+                panel.show_items(layers.demo())
                 panel.insert(True)
                 e.set_stops(["#aabbcc"])
                 self.assertNotEqual(panel.item["params"], panel.mix.items[1]["params"])
@@ -321,6 +323,99 @@ class InterfaceTests(unittest.TestCase):
                 e.stop()
             finally:
                 w.close()
+
+    def test_empty_constructor(self):
+        import json
+        import layers
+        with patch.object(studio.Connection, "submit") as submit, patch.object(
+            studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
+        ):
+            w = studio.Studio()
+            w.setAttribute(Qt.WA_DontShowOnScreen)
+            w.show()
+            self.addCleanup(w.close)
+            e, panel = w.effects, w.effects.layers
+            e.builder.click()
+            self.assertEqual(panel.mix.items, [])
+            e.tick()
+            self.assertIn("Слоёв пока нет", e.board.note)
+            self.assertEqual(e.board.overlay.height(), e.board.overlay.sizeHint().height())
+            self.assertTrue(panel.examples.isVisible())
+            self.assertFalse(panel.effect.isVisible() or e.custom.isVisible() or e.apply.isEnabled())
+            # Nothing to act on, and nothing breaks.
+            panel.key(3), panel.sweep(4), panel.delete(), panel.save(), e.reset_effect(), w.undo(), w.redo()
+            w.change_language(1), w.change_language(0)
+            submit.reset_mock()
+            e.send()
+            self.assertFalse(e.streaming)
+            submit.assert_not_called()
+            panel.insert(False, "aurora")
+            panel.note()
+            self.assertEqual(panel.item["opacity"], 100)
+            self.assertTrue(e.apply.isEnabled() and e.custom.isVisible() and panel.effect.isVisible())
+            self.assertEqual(panel.opacity.shown, 100)
+            e.tick()
+            self.assertEqual(e.board.note, "")
+            e.send()
+            panel.delete()
+            panel.note()
+            self.assertEqual(panel.mix.items, [])
+            e.tick()
+            self.assertTrue(e.apply.isEnabled())  # it can be stopped
+            e.send()
+            w.undo()
+            self.assertEqual([i["effect"] for i in panel.mix.items], ["aurora"])
+            # The three layers of the old versions go, the user's own stay.
+            old = json.loads(json.dumps(dict(stack=layers.demo())))
+            e.set_cfg(old)
+            self.assertEqual(panel.mix.items, [])
+            e.set_cfg({**old, "blank": True})
+            self.assertEqual(len(panel.mix.items), 3)
+            e.set_cfg(json.loads(json.dumps(e.export_cfg())))
+            self.assertEqual(len(panel.mix.items), 3)
+
+    def test_locked_without_firmware(self):
+        import ready
+        with patch.object(studio.Connection, "submit") as submit, patch.object(
+            studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
+        ), patch.object(protocol.LINK.streamer, "version", 0):
+            w = studio.Studio()
+            w.setAttribute(Qt.WA_DontShowOnScreen)
+            w.show()
+            self.addCleanup(w.close)
+            e = w.effects
+            row = e.list.item(e.rows["pc", 3])
+            self.assertTrue(row.flags() & Qt.ItemIsEnabled)  # no keyboard yet: look around
+            e.select_mode(("pc", 3))
+            e.send()
+            w.received("probe", None, ("USB", None, False), None)
+            self.assertTrue(e.locked)
+            self.assertFalse(e.streaming)
+            self.assertIsNone(e.pc_kind())
+            self.assertFalse(row.flags() & Qt.ItemIsEnabled or e.builder.isEnabled())
+            self.assertTrue(e.list.item(e.rows[3]).flags() & Qt.ItemIsEnabled)
+            self.assertFalse(e.push.isActive())  # nothing was changed on the keyboard
+            submit.reset_mock()
+            mix = next(iter(ready.MIXES.values()))
+            w.play_mix(mix), w.open_mix(mix), w.resume()
+            self.assertFalse(e.streaming)
+            self.assertIsNone(e.pc_kind())
+            self.assertLessEqual({c.args[0] for c in submit.call_args_list}, {"settings"})
+            w.change_language(1)
+            self.assertEqual(row.toolTip(), studio.tr("Нужна прошивка Rainy Studio"))
+            w.change_language(0)
+            e.get.click()
+            self.assertEqual(w.pages.currentIndex(), 5)
+            # A lost cable changes nothing, our firmware opens everything and goes on.
+            w.received("probe", None, None, "gone")
+            self.assertTrue(e.locked)
+            w.received("probe", None, ("USB", False, False), None)
+            self.assertFalse(e.locked or e.get.isVisible())
+            self.assertTrue(row.flags() & Qt.ItemIsEnabled and e.builder.isEnabled())
+            QApplication.processEvents()
+            self.assertTrue(e.streaming)
+            self.assertEqual(e.pc_kind(), 3)
+            e.stop()
 
     def test_keyboard_draws(self):
         import fx
@@ -556,7 +651,7 @@ class InterfaceTests(unittest.TestCase):
         a["enabled"] = False
         self.assertEqual(list(render()[:3]), [0,0,255])
         a["keys"] = [81]
-        self.assertEqual(layers.checked([a]), layers.initial())
+        self.assertEqual(layers.checked([a]), [])
         for effect in layers.OPTIONS:
             stack.items = [layers.layer(effect.id, blend=i) for i in range(len(layers.MODES))]
             self.assertEqual(len(render()), 243)
@@ -589,6 +684,24 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(restored.registered, old)
         restored.unbind()
 
+    def test_clear_shortcut_after_profile_deletion(self):
+        host = QWidget()
+        host.entries = {"My profile": None}
+        self.enterContext(patch("pages.ctypes.windll.user32"))
+        keys = pages.Hotkeys(host)
+        edit, action = keys.rows[0]
+        action.setCurrentIndex(action.findData("Профиль · My profile"))
+        edit.setKeySequence(QKeySequence("Ctrl+1"))
+        keys.save()
+        self.assertTrue(keys.registered)
+        host.entries.clear()
+        keys.refresh()
+        edit.clear()
+        keys.save()
+        self.assertFalse(keys.registered)
+        self.assertNotIn("My profile", keys.path.read_text("utf8"))
+        keys.unbind()
+
     def test_settings_sections(self):
         self.enterContext(patch.object(studio.Connection, "submit"))
         self.enterContext(patch.object(studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False))
@@ -599,7 +712,7 @@ class InterfaceTests(unittest.TestCase):
         w.switch(4)
         d = w.settings_page
         w.rules["example.exe"] = "Закат"
-        for index in range(5):
+        for index in range(7):
             d.sections.button(index).click()
             self.app.processEvents()
             self.assertEqual(d.stack.currentIndex(),index)
@@ -742,6 +855,53 @@ class InterfaceTests(unittest.TestCase):
         finally:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
 
+    def test_wheel_moves_the_profiles(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QWheelEvent
+        from PySide6.QtTest import QTest
+        with patch.object(studio.Connection, "submit"), patch.object(
+            studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
+        ):
+            w = studio.Studio()
+            w.setAttribute(Qt.WA_DontShowOnScreen)
+            w.resize(980, 630)
+            w.show()
+            self.addCleanup(w.close)
+            w.switch(1)
+            QTest.qWait(200)
+            bar = w.scroll.horizontalScrollBar()
+            self.assertGreater(bar.maximum(), 2 * w.scroll.step)
+            bar.setValue(0)
+
+            card = w.scroll.viewport().childAt(40, 30)
+            self.assertIsInstance(card, studio.Thumbnail)
+            spot = QPointF(w.scroll.viewport().mapTo(w, QPoint(40, 30)))
+
+            def turn(angle):
+                # Through the window, as from Windows: the card under the mouse passes it on.
+                QTest.wheelEvent(w.windowHandle(), spot, angle)
+
+            turn(QPoint(0, -120))
+            turn(QPoint(0, -120))
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), 2 * w.scroll.step)
+            cards = w.scroll.widget().findChildren(studio.Thumbnail)
+            self.assertEqual(cards[1].x() - cards[0].x(), w.scroll.step)
+            turn(QPoint(0, 120))
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), w.scroll.step)
+            QApplication.sendEvent(w.scroll.viewport(), QWheelEvent(
+                QPointF(40, 30), QPointF(w.mapToGlobal(spot)), QPoint(0, -10), QPoint(0, -10), Qt.NoButton,
+                Qt.NoModifier, Qt.NoScrollPhase, False))
+            self.assertEqual(bar.value(), w.scroll.step + 10)
+            for _ in range(40):
+                turn(QPoint(0, -120))
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), bar.maximum())
+            w.scroll_by(-1)
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), bar.maximum() - w.scroll.step)
+
     def test_window_controls(self):
         with patch.object(studio.Connection, "submit"), patch.object(
             studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
@@ -753,7 +913,7 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(window.effects.title.fontInfo().family(), "Nunito ExtraBlack")
             self.assertEqual(window.effects.list.fontInfo().family(), "Nunito ExtraBlack")
             # What the system resolves this to depends on Windows (10 has only the second).
-            self.assertEqual(window.close_button.font().families(), ["Segoe Fluent Icons", "Segoe MDL2 Assets"])
+            self.assertEqual(window.close_button.font().families(), [studio.theme.icon_font()])
             self.assertFalse(window.hasHeightForWidth())
             self.assertEqual(window.frame_hit(QPoint(2, 2)), 13)
             self.assertEqual(window.frame_hit(QPoint(50, 8)), 2)

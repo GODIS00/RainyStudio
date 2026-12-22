@@ -9,3 +9,6 @@ dist/
 
 # Wobkey's firmware and images built from it are not ours to publish
 *.bin
+
+# The release key lives in the home folder and never here
+*.pem

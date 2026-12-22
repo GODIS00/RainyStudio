@@ -16,7 +16,7 @@ from unicorn.riscv_const import UC_RISCV_REG_A5, UC_RISCV_REG_RA, UC_RISCV_REG_S
 from protocol import request, transaction, transfer
 
 STOCK = update.image('stock')
-IMAGE = update.image('v8') if (update.HERE / update.PATCH).exists() else build(STOCK)
+IMAGE = update.image('v9') if (update.HERE / update.PATCH).exists() else build(STOCK)
 STATE = 0x82468
 EXTRA = 768
 LED = 0x81bdc
@@ -85,17 +85,18 @@ class Board:
 
     def flash_write(self, cpu, *_):
         address, length, data = self.args()
-        assert SECTOR <= address and address + length <= SECTOR + 4096
+        assert SECTOR <= address and address + length <= SECTOR + 6 * 4096
+        assert address // 4096 == (address + length - 1) // 4096
         assert 0x80000 <= data < 0xa0000, 'the flash is busy, data must be in RAM'
         for i, x in enumerate(cpu.mem_read(data, length)):
             # A page program wraps inside its 256 bytes, as the chip does.
-            assert address % 256 + length <= 256 or address % 256 == 0
+            assert address % 256 + length <= 256
             self.flash[address+i] &= x
         self.back()
 
     def flash_erase(self, cpu, *_):
         address = self.args()[0]
-        assert address == SECTOR
+        assert address in range(SECTOR, SECTOR + 6 * 4096, 4096)
         self.flash[address:address+4096] = b'\xff' * 4096
         self.erased += 1
         self.back()
@@ -386,6 +387,12 @@ def verify_mix():
     state = protocol.mix_status(board)
     assert state['enabled'] and not state['saved'] and state['error'] == 2
     assert board.flash[SECTOR:SECTOR+4] == b'DATA' and board.erased == 0
+    # Empty header but a non-empty tail is not a free sector.
+    board = Board()
+    board.flash[SECTOR + 4095] = 42
+    Player(items, board)
+    assert board.flash[SECTOR + 4095] == 42 and not board.erased
+    assert not protocol.mix_status(board)['saved']
     # Upper part of the image damaged: behaves as version 6.
     board = Board()
     board.cpu.mem_write(BASE + 0x21000, b'\0\0\0\0\1')
@@ -537,6 +544,334 @@ def verify_live(colours):
     print('PASS: live mix, changes without a jump, levels, hold, handover to the stored mix, no flash wear')
 
 
+def ask(board, op, body=b''):
+    board.write(b'\0' + request(op, b'Q9', body))
+    return board.read()
+
+
+def plain(colour):
+    import layers
+    return [layers.layer('solid', 100, 0, stops=[colour])]
+
+
+def frame_of(board, rounds=2):
+    """What the LEDs show once glides have ended."""
+    for _ in range(rounds):
+        board.tick(); board.dispatch(); settle(board)
+    return board.dispatch()
+
+
+def verify_slots():
+    import mix
+    import protocol
+    second = 16000000
+    colours = ['#c80000', '#00c800', '#0000c8', '#c8c800', '#00c8c8']
+    look = [scale(bytes.fromhex(c[1:]) * 81, 9) for c in colours]
+    blobs = [mix.pack(plain(c)) for c in colours]
+
+    def store(board, n, blob=None):
+        blob = blob or blobs[n % 5]
+        for i in range(0, len(blob), 20):
+            assert ask(board, 32 + i // 20, blob[i:i+20])[4] in (0x10, 0x11)
+        return ask(board, 60, zlib.crc32(blob).to_bytes(4, 'little') + len(blob).to_bytes(2, 'little') + bytes([n]))[4]
+
+    def wish(board, n):
+        board.cpu.mem_write(STATE + 503, bytes([n]))
+        board.dispatch()
+
+    def prove(board):
+        board.tick(); board.dispatch()
+        for _ in range(3):
+            board.tick(2 * second); board.dispatch()
+        assert protocol.mix_status(board)['proved']
+
+    # Every slot keeps its own mix, also over a power cycle.
+    board = Board()
+    board.cpu.mem_write(SETTINGS, bytes([0, 10, 9]))
+    for n in (3, 0, 4, 1):
+        assert store(board, n) in (0x10, 0x11)
+        assert frame_of(board) == look[n]
+        prove(board)
+    assert store(board, 5) == 0xee
+    for n in range(5):
+        reply = ask(board, 64, bytes([n]))
+        assert reply[13] == (0 if n == 2 else 7 if n == 1 else 3), (n, reply[13])
+        if n != 2:
+            blob, length = b'', int.from_bytes(reply[14:16], 'little')
+            while len(blob) < length:
+                blob += ask(board, 66, bytes([n, len(blob) // 20]))[12:32]
+            assert blob[:length] == blobs[n] and not any(blob[length:])
+            assert zlib.crc32(blob[:length]).to_bytes(4, 'little') == reply[16:20]
+            assert ask(board, 66, bytes([n, (length + 19) // 20]))[4] == 0xee
+    for op, body in ((64, b'\5'), (65, b'\2'), (65, b'\5'), (66, b'\2'), (66, b'\7'), (67, b'\x3d')):
+        assert ask(board, op, body)[4] == 0xee, op
+    board.cold(); assert frame_of(board) == look[1]
+    # Choosing by packet and by key. The digit of the slot lights up for a second.
+    ask(board, 65, b'\3'); assert frame_of(board) == look[3]
+    board.cold(); assert frame_of(board) == look[3]
+    before = board.erased
+    wish(board, 5)
+    board.tick(); board.dispatch(); settle(board)
+    seen = board.dispatch()
+    assert seen[60:63] == bytes(3) and seen[:60] == look[4][:60] and seen[63:] == look[4][63:]
+    board.tick(second); assert frame_of(board) == look[4]
+    wish(board, 3); assert frame_of(board) == look[4]           # an empty slot changes nothing
+    wish(board, 6); board.tick(); board.dispatch(); settle(board)              # next, round the corner
+    assert board.dispatch()[45:54] == look[0][:3] + b'\xff' * 3 + look[0][:3]   # white on dark, dark on light
+    board.tick(second); assert frame_of(board) == look[0]
+    wish(board, 6); board.tick(second); assert frame_of(board) == look[1]
+    wish(board, 6); board.tick(second); assert frame_of(board) == look[3]     # over the empty one
+    wish(board, 4); assert board.dispatch() is None             # the same key: stock effects
+    wish(board, 7); board.tick(second); assert frame_of(board) == look[3]     # on again
+    wish(board, 7); assert board.dispatch() is None
+    wish(board, 2); board.tick(second); assert frame_of(board) == look[1]
+    assert board.erased == before
+    # The choice is written once, three seconds later.
+    kept = bytes(board.flash)
+    board.tick(second // 5); board.dispatch(); assert bytes(board.flash) == kept
+    board.tick(3 * second); board.dispatch(); assert bytes(board.flash) != kept
+    kept = bytes(board.flash)
+    for _ in range(5):
+        board.tick(4 * second); board.dispatch()
+    assert bytes(board.flash) == kept
+    board.cold(); assert frame_of(board) == look[1]
+    # Another stock effect hides the mix. Its key brings it to that effect.
+    assert board.dispatch(mode=4) is None
+    wish_mode = lambda n: (board.cpu.mem_write(STATE + 503, bytes([n])), board.dispatch(mode=4))
+    wish_mode(1); board.tick(second); board.dispatch(mode=4); settle(board)
+    assert protocol.mix_status(board)['mode'] == 4 and protocol.mix_status(board)['enabled']
+    board.cpu.mem_write(STATE + 503, b'\1'); assert board.dispatch(0) is None      # light off: ignored
+    # The config sector wraps after 512 records and survives.
+    board = Board()
+    board.cpu.mem_write(SETTINGS, bytes([0, 10, 9]))
+    store(board, 0); prove(board); store(board, 1); prove(board)
+    for n in range(1100):
+        ask(board, 65, bytes([n & 1]))
+    assert 4 <= board.erased <= 5, board.erased
+    ask(board, 65, b'\0'); board.cold(); assert frame_of(board) == look[0]
+    # A torn record is skipped.
+    at = SECTOR + 5 * 4096
+    free = next(i for i in range(at, at + 4096, 8) if board.flash[i:i+8] == b'\xff' * 8)
+    board.flash[free:free+3] = bytes([0xa5, 1, 10])
+    board.cold(); assert frame_of(board) == look[0]
+    ask(board, 65, b'\1'); board.cold(); assert frame_of(board) == look[1]
+    # Sectors with somebody else's data are never touched.
+    for sector in (2, 5):
+        board = Board()
+        board.cpu.mem_write(SETTINGS, bytes([0, 10, 9]))
+        board.flash[SECTOR + sector * 4096 + 40:SECTOR + sector * 4096 + 48] = b'stranger'
+        kept = bytes(board.flash[SECTOR + sector * 4096:SECTOR + (sector + 1) * 4096])
+        store(board, 2)
+        ask(board, 65, b'\xff'); ask(board, 67, b'\5')
+        assert bytes(board.flash[SECTOR + sector * 4096:SECTOR + (sector + 1) * 4096]) == kept
+    # A mix stored by V8 plays on after the update, one switched off there stays off.
+    for off in (0xff, 0):
+        board = Board()
+        board.cpu.mem_write(SETTINGS, bytes([0, 10, 9]))
+        store(board, 0); prove(board)
+        board.flash[SECTOR + 5 * 4096:SECTOR + 6 * 4096] = b'\xff' * 4096
+        board.flash[SECTOR + 12] = off
+        board.cold(); assert frame_of(board) == (look[0] if off else None)
+        wish(board, 1) if not off else None
+        board.tick(second); assert frame_of(board) == look[0]
+    # A mix that never proved itself does not start after a power cycle.
+    board = Board()
+    board.cpu.mem_write(SETTINGS, bytes([0, 10, 9]))
+    store(board, 1); board.cold()
+    assert board.dispatch() is None and protocol.mix_status(board)['error'] == 3
+
+    # A key overrules the program: its effect, and its colouring.
+    board = Board()
+    board.cpu.mem_write(SETTINGS, bytes([0, 10, 9]))
+    store(board, 1); prove(board)
+    def play(flag):
+        blob = blobs[2]
+        for i in range(0, len(blob), 20):
+            ask(board, 32 + i // 20, blob[i:i+20])
+        return ask(board, 62, zlib.crc32(blob).to_bytes(4, 'little') + len(blob).to_bytes(2, 'little') + bytes([8, 100, 0, flag]))[4]
+    assert play(1) == 0x11 and frame_of(board) == look[2]
+    wish(board, 2); board.tick(second); assert frame_of(board) == look[1]
+    assert play(0) == 0xee and ask(board, 63, bytes(20))[4] == 0xee and ask(board, 31)[29] & 1
+    assert frame_of(board) == look[1]
+    assert play(1) == 0x11 and not ask(board, 31)[29] & 1 and frame_of(board) == look[2]
+    transfer(board, None); assert frame_of(board) == look[1]
+    transfer(board, bytes([9, 9, 9]) * 81); assert frame_of(board) == scale(bytes([9, 9, 9]) * 81, 9)
+    wish(board, 2); board.tick(second); assert frame_of(board) == look[1] and ask(board, 31)[29] & 1
+
+    # The idle light, without the program. Not on the cable, not under a live mix.
+    black = bytes(243)
+    def wait(seconds, show=None):
+        for _ in range(seconds):
+            board.tick(second); board.dispatch()
+        settle(board)
+        return board.dispatch()
+    ask(board, 67, b'\2')
+    assert wait(110) == look[1] and wait(15) == black and wait(300) == black
+    board.cpu.mem_write(PRESSED, b'\0\4'); board.tick(); board.dispatch(); board.cpu.mem_write(PRESSED, bytes(16))
+    assert frame_of(board) == look[1] and wait(110) == look[1] and wait(15) == black
+    board.cpu.mem_write(0x80140320, b'\x08'); assert frame_of(board) == look[1] and wait(300) == look[1]
+    board.cpu.mem_write(0x80140320, b'\0')
+    assert wait(125) == black
+    assert board.dispatch(0) is None and board.dispatch(mode=0) is None
+    ask(board, 65, b'\xff'); ask(board, 67, b'\1')
+    assert wait(50) is None and wait(15) == black       # stock effects go out as well
+    transfer(board, bytes([9, 9, 9]) * 81)
+    assert wait(50) == scale(bytes([9, 9, 9]) * 81, 9) and wait(15) == black
+    board.cold(); board.dispatch(); assert ask(board, 31)[28] == 1
+    ask(board, 67, b'\0'); assert wait(200) is None
+    print('PASS: five slots, reading back, keys, wear, torn and foreign sectors, update from V8, idle light')
+
+
+class Andes:
+    """The custom instructions of the stock key handler, so that Unicorn can run it."""
+    def __init__(self, board, ranges):
+        from unicorn.riscv_const import UC_RISCV_REG_X0
+        self.cpu, self.x = board.cpu, UC_RISCV_REG_X0
+        def imm(w): return self.signed((w >> 31) << 17 | (w >> 15 & 3) << 15 | (w >> 17 & 7) << 12 | (w >> 20 & 1) << 11 | (w >> 21 & 0x3ff) << 1 | (w >> 14 & 1), 18)
+        self.imm = imm
+        self.gp = LED - imm(0x3dc2150b)
+        assert self.gp + imm(0x0740178b) == SETTINGS
+        for start, end in ranges:
+            at = start
+            while at < end:
+                half = struct.unpack_from('<H', IMAGE, at)[0]
+                if half & 3 == 3:
+                    if half & 0x7f in (0x0b, 0x2b, 0x5b):
+                        board.cpu.hook_add(UC_HOOK_CODE, self.step, begin=BASE + at, end=BASE + at)
+                    at += 4
+                else:
+                    at += 2
+
+    @staticmethod
+    def signed(v, bits):
+        return v - (1 << bits) if v >> bits - 1 else v
+
+    def get(self, n):
+        return self.cpu.reg_read(self.x + n) if n else 0
+
+    def put(self, n, v):
+        if n:
+            self.cpu.reg_write(self.x + n, v & 0xffffffff)
+
+    def step(self, cpu, at, *_):
+        w = struct.unpack('<I', cpu.mem_read(at, 4))[0]
+        op, f3, rd, rs1, rs2 = w & 0x7f, w >> 12 & 7, w >> 7 & 31, w >> 15 & 31, w >> 20 & 31
+        after = at + 4
+        load = lambda a, n: int.from_bytes(cpu.mem_read(a, n), 'little')
+        if op == 0x0b:
+            if f3 & 3 == 3:
+                i = self.signed((w >> 31) << 17 | (w >> 15 & 3) << 15 | (w >> 17 & 7) << 12 | (w >> 7 & 1) << 11 | (w >> 25 & 63) << 5 | (w >> 8 & 15) << 1 | (w >> 14 & 1), 18)
+                cpu.mem_write(self.gp + i, bytes([self.get(rs2) & 255]))
+            else:
+                a = self.gp + self.imm(w)
+                self.put(rd, a if f3 & 3 == 1 else self.signed(load(a, 1), 8) if f3 & 3 == 0 else load(a, 1))
+        elif op == 0x2b:
+            high = (w >> 31), (w >> 15 & 3) << 15 | (w >> 17 & 7) << 12
+            if f3 in (1, 5):
+                a = self.gp + self.signed(high[0] << 17 | high[1] | (w >> 20 & 1) << 11 | (w >> 21 & 0x3ff) << 1, 18)
+                self.put(rd, self.signed(load(a, 2), 16) if f3 == 1 else load(a, 2))
+            elif f3 == 2:
+                a = self.gp + self.signed(high[0] << 18 | (w >> 21 & 1) << 17 | high[1] | (w >> 20 & 1) << 11 | (w >> 22 & 0x1ff) << 2, 19)
+                self.put(rd, load(a, 4))
+            elif f3 == 0:
+                a = self.gp + self.signed(high[0] << 17 | high[1] | (w >> 7 & 1) << 11 | (w >> 25 & 63) << 5 | (w >> 8 & 15) << 1, 18)
+                cpu.mem_write(a, struct.pack('<H', self.get(rs2) & 0xffff))
+            elif f3 == 4:
+                a = self.gp + self.signed(high[0] << 18 | (w >> 8 & 1) << 17 | high[1] | (w >> 7 & 1) << 11 | (w >> 25 & 63) << 5 | (w >> 9 & 7) << 2, 19)
+                cpu.mem_write(a, struct.pack('<I', self.get(rs2)))
+            else:
+                raise AssertionError(hex(w))
+        elif f3 in (5, 6, 7):
+            jump = self.signed((w >> 31) << 10 | (w >> 25 & 31) << 5 | (w >> 8 & 15) << 1, 11)
+            if f3 == 7:
+                bit = self.get(rs1) >> ((w >> 7 & 1) << 5 | rs2) & 1
+                taken = bit == (w >> 30 & 1)
+            else:
+                taken = (self.get(rs1) == ((w >> 30 & 1) << 6 | (w >> 7 & 1) << 5 | rs2)) == (f3 == 5)
+            after = at + jump if taken else after
+        elif f3 in (2, 3):
+            msb, lsb, v = w >> 26 & 63, w >> 20 & 63, self.get(rs1)
+            if msb >= lsb:
+                n = msb - lsb + 1
+                v = v >> lsb & (1 << n) - 1
+                self.put(rd, self.signed(v, n) if f3 == 3 else v)
+            else:
+                assert msb, hex(w)
+                n = lsb - msb + 1
+                v = (v & (1 << n) - 1)
+                self.put(rd, (self.signed(v, n) if f3 == 3 else v) << msb)
+        elif f3 == 0 and w >> 25 in (5, 6, 7):
+            self.put(rd, self.get(rs1) + (self.get(rs2) << (w >> 25) - 4))
+        else:
+            raise AssertionError(f'{at:#x}: {w:#x}')
+        cpu.reg_write(UC_RISCV_REG_PC, after)
+
+
+def verify_keys():
+    """The real stock key handler with our hook in it: the new keycodes only leave a
+    note, every other keycode does exactly what it did."""
+    from unicorn.riscv_const import UC_RISCV_REG_GP
+    global IMAGE
+    ours = IMAGE
+    stock = IMAGE[:0x124f2] + STOCK[0x124f2:0x124f6] + IMAGE[0x124f6:]     # without the hook
+    end = BASE + 0x40000 - 64
+
+    def press(image, code, layer_on=1, column=1, row=1):
+        """Runs the handler for a press and a release. Returns calls and RAM."""
+        global IMAGE
+        IMAGE = image
+        board = Board()
+        andes = Andes(board, [(0x119e8, 0x1261c)])
+        gp, cpu = andes.gp, board.cpu
+        cpu.reg_write(UC_RISCV_REG_GP, gp)
+        ram = bytearray(0x82700 - 0x80000)
+        cpu.mem_write(0x80000, bytes(ram))
+        for layer in range(4):          # high byte first, as VIA sends them
+            for base in (0x600, 0x500, 0x400, 0x300):
+                cpu.mem_write(gp - base + 2 * (row * 16 + column), code.to_bytes(2, 'big'))
+        calls = []
+        def call(machine, at, *_):
+            if not 0x119e8 <= at - BASE < 0x1261c and at < BASE + len(STOCK) - 4:
+                calls.append((at - BASE, machine.reg_read(UC_RISCV_REG_A0) & 0xffff))
+                machine.reg_write(UC_RISCV_REG_PC, machine.reg_read(UC_RISCV_REG_RA))
+        cpu.hook_add(UC_HOOK_CODE, call, begin=BASE + 0x100, end=BASE + len(STOCK) - 5)
+        cpu.hook_add(UC_HOOK_CODE, lambda machine, *_: machine.emu_stop(), begin=end, end=end)
+        out = []
+        for state in (1, 0):
+            assert gp + 0x13ac == PRESSED       # the handler itself updates it
+            cpu.mem_write(gp + 0x1394 + column, bytes([state << row]))
+            cpu.mem_write(gp + 0x177, bytes([layer_on]))
+            cpu.reg_write(UC_RISCV_REG_A0, column)
+            cpu.reg_write(UC_RISCV_REG_SP, STACK)
+            cpu.reg_write(UC_RISCV_REG_RA, end)
+            cpu.emu_start(BASE + 0x119e8, end, count=200000)
+            assert cpu.reg_read(UC_RISCV_REG_PC) == end, hex(cpu.reg_read(UC_RISCV_REG_PC))
+            assert cpu.reg_read(UC_RISCV_REG_SP) == STACK
+            wish = cpu.mem_read(STATE + 503, 1)[0]
+            cpu.mem_write(STATE + 503, b'\0')
+            out.append((wish, list(calls), bytes(cpu.mem_read(0x80000, 0x2468))))
+            calls.clear()
+        return out
+
+    try:
+        silent = press(stock, 0x7e60)
+        busy = press(stock, 0x04)
+        assert busy[0][1] and not silent[0][1]
+        print('stock: key A calls', [hex(a) for a, _ in busy[0][1]], 'unknown code calls', silent[0][1])
+        codes = [*range(0x7e40, 0x7e4a), 0x7e60, 0x04, 0x1e, 0xe1, 0xa5, 0xa9, 0x101, 0x106, 0x5221, 0x5261, 0x5281, 0x7700,
+                 0x7820, 0x7821, 0x7829, 0x7c00, 0x7f00, 0x7f05, 0x7f0a, 0xeeee, 0xeeef, 0xf000, 0xffff, 0x3000, 0]
+        for code in codes:
+          for place in ((1, 1, 1), (0, 4, 3), (1, 5, 1)):       # layer, column, row
+            was, now = press(stock, code, *place), press(ours, code, *place)
+            for (a, b, state) in zip(was, now, (1, 0)):
+                want = code - 0x7e40 + 1 if state and code in range(0x7e40, 0x7e47) else 0
+                assert b[0] == want, (hex(code), state, b[0])
+                assert a[1:] == b[1:], (hex(code), state, a[1], b[1])
+    finally:
+        IMAGE = ours
+    print(f'PASS: stock key handler, {len(codes)} keycodes, press and release')
+
+
 def settle(board):
     """LED frames between two frames of the mix, so that the glide ends."""
     for _ in range(60):
@@ -555,7 +890,7 @@ def verify():
     assert build(STOCK) == IMAGE and IMAGE[-4:] == crc(IMAGE[:-4])
     assert len(IMAGE) == struct.unpack_from('<I',IMAGE,24)[0]
     assert len(IMAGE) % 16 == 4
-    allowed = {0x18, 0x142, 0xa048, 0xbb20, 0x1a438}
+    allowed = {0x18, 0x142, 0xa048, 0xbb20, 0x124f2, 0x1a438}
     assert all(x==y or any(i-start in range(4) for start in allowed)
                for i,(x,y) in enumerate(zip(STOCK[:-4], IMAGE)))
     board = Board()
@@ -598,7 +933,7 @@ def verify():
     # Version query.
     board.write(b'\0'+request(29,b'VV'))
     reply = board.read()
-    assert reply[3] == 0xa7 and reply[4] in (0x10, 0x11) and reply[12] == 8
+    assert reply[3] == 0xa7 and reply[4] in (0x10, 0x11) and reply[12] == 9
     for level in (0,5,20,73,100,255):
         for power, pin in ((0,0),(1,0),(1,1)):
             board.cpu.mem_write(0x8090c,bytes([level]))
@@ -683,4 +1018,6 @@ def verify():
 
 if __name__ == '__main__':
     verify()
+    verify_keys()
+    verify_slots()
     verify_mix()

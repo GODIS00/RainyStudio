@@ -71,3 +71,31 @@ def pack(items, drawing=None, fed=False):
 
 def crc(blob):
     return zlib.crc32(blob)
+
+
+def unpack(blob):
+    """Layers for the constructor out of a stored mix, top layer first. None if it is damaged."""
+    if len(blob) < 52 or blob[0] != 1 or not 1 <= blob[1] <= layers.LIMIT or len(blob) < 4 + 48 * blob[1]:
+        return None
+    items = []
+    for n in range(blob[1]):
+        row = blob[4 + 48 * n : 52 + 48 * n]
+        number, blend, opacity, colours, *values = struct.unpack("<4B7H", row[:18])
+        if number >= len(EFFECTS) or not 1 <= colours <= 6:
+            return None
+        effect = catalog(EFFECTS[number])
+        params = {p.key: p.check(v) for p, v in zip(effect.params, values)}
+        if effect.palette:
+            params["stops"] = ["#" + row[18 + 3 * i : 21 + 3 * i].hex() for i in range(colours)]
+        if any(p.key == "speed" for p in effect.params):
+            params["speed"] = row[47]
+        keys = [k for k in range(fx.N) if row[36 + (k >> 3)] >> (k & 7) & 1]
+        items.insert(0, layers.layer(effect.id, opacity, blend, keys, **params))
+    return items
+
+
+def title(blob):
+    """The effects of a stored mix, the top one first."""
+    from languages import tr
+    items = unpack(blob) if blob else None
+    return " + ".join(dict.fromkeys(tr(catalog(i["effect"]).name) for i in items)) if items else "?"

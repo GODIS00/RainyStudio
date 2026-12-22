@@ -3,9 +3,10 @@ import math
 import time
 from ctypes import wintypes
 
-from PySide6.QtCore import QObject, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QObject, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QBoxLayout,
     QComboBox,
     QFrame,
@@ -113,7 +114,57 @@ class ColorStop(QPushButton):
         self.setFixedSize(26, 26)
         self.setCursor(Qt.PointingHandCursor)
         self.setAccessibleName(tr("Цвет") + " " + self.colour.name().upper())
-        self.setToolTip(self.colour.name().upper() + " · " + tr("Нажми, чтобы изменить. Правая кнопка — убрать"))
+        self.setToolTip(self.colour.name().upper() + " · " + tr("Нажми, чтобы изменить. Перетащи, чтобы поменять местами. Правая кнопка — убрать"))
+
+    # Dragged along its row, a colour changes places with its neighbours.
+    ordered = Signal(bool)  # True: the hand let go
+    dots = ()  # all of the row, in their order
+    grip = None  # where the dot was taken
+    homes = None  # the places in the row, while it is dragged
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.grip = event.position().toPoint()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.grip is None or len(self.dots) < 2:
+            super().mouseMoveEvent(event)
+            return
+        if self.homes is None:
+            if abs(event.position().x() - self.grip.x()) < QApplication.startDragDistance():
+                super().mouseMoveEvent(event)
+                return
+            self.homes = [dot.pos() for dot in self.dots]
+            self.setDown(False)  # no click when it is let go
+            self.setCursor(Qt.ClosedHandCursor)
+            self.raise_()
+        x = self.mapToParent(event.position().toPoint()).x() - self.grip.x()
+        x = max(self.homes[0].x(), min(self.homes[-1].x(), x))
+        self.move(x, self.homes[0].y())
+        place = min(range(len(self.homes)), key=lambda n: abs(self.homes[n].x() - x))
+        if place != self.dots.index(self):
+            self.dots.remove(self)
+            self.dots.insert(place, self)
+            for dot, home in zip(self.dots, self.homes):
+                if dot is not self:
+                    dot.slide(home)
+            self.ordered.emit(False)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.grip = None
+            if self.homes is not None:
+                self.homes = None
+                self.ordered.emit(True)
+                return
+        super().mouseReleaseEvent(event)
+
+    def slide(self, home):
+        self.glide = QPropertyAnimation(self, b"pos", self)
+        self.glide.setDuration(120)
+        self.glide.setEndValue(home)
+        self.glide.start()
 
     def paintEvent(self, event):
         with QPainter(self) as painter:
@@ -172,13 +223,19 @@ def horizontal(layout):
 
 
 class Preview(Keyboard):
+    dragged = None  # called for every further key while the button is held
+    last_key = None
+
     def mousePressEvent(self, e):
-        i = self.hit(e.position())
+        i = self.last_key = self.hit(e.position())
         if i is not None and hasattr(self, "clicked"):
             self.clicked(i)
 
     def mouseMoveEvent(self, e):
         self.hover = self.hit(e.position())
+        if self.dragged and e.buttons() & Qt.LeftButton and self.hover not in (None, self.last_key):
+            self.last_key = self.hover
+            self.dragged(self.hover)
         self.update()
 
 
@@ -259,6 +316,7 @@ class Effects(QWidget):
         super().__init__()
         self.host = host
         self.streaming = False
+        self.locked = False  # factory firmware: only its own effects
         self.steered = None  # what the keyboard draws now: (mix, brightness)
         self.steered_at = 0.0
         self.dirty = False
@@ -329,6 +387,10 @@ class Effects(QWidget):
                 if effect.group == group:
                     entry(effect.name, ("pc", k))
         nav.addWidget(self.list)
+        self.get = btn("Установить прошивку", lambda: host.switch(5), True)
+        self.get.setStyleSheet("padding:7px 8px;")
+        self.get.hide()
+        nav.addWidget(self.get)
         grid.addWidget(rail)
         area = QVBoxLayout()
         area.setSpacing(5)
@@ -440,6 +502,35 @@ class Effects(QWidget):
         if mode in self.rows:
             self.list.setCurrentRow(self.rows[mode])
 
+    def lock(self, locked):
+        """Factory firmware shows its own effects only. What needs ours is grey."""
+        if locked == self.locked:
+            return
+        self.locked = locked
+        if locked:
+            if self.streaming:
+                self.host.resume_effect = self.host.running_effect()
+                self.stop()
+            if self.pc_kind() is not None:
+                self.syncing = True
+                self.select_mode(1)
+                self.syncing = False
+                self.host.connection.submit("settings")  # which one it really is
+        tip = tr("Нужна прошивка Rainy Studio") if locked else ""
+        for data, row in self.rows.items():
+            if isinstance(data, tuple):
+                item = self.list.item(row)
+                item.setFlags(Qt.ItemFlag.NoItemFlags if locked else
+                              Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
+                item.setData(Qt.ItemDataRole.ForegroundRole, QColor("#565865") if locked else None)
+                item.setToolTip(tip)
+        self.builder.setEnabled(not locked)
+        self.builder.setToolTip(tip)
+        self.get.setVisible(locked)
+        self.refresh()
+        if not locked and self.host.resume_effect and not self.host.retrying:
+            QTimer.singleShot(0, self.host.resume)
+
     def load(self, values):
         """Show the keyboard's settings without sending anything back."""
         if self.streaming or self.pc_kind() is not None:
@@ -480,6 +571,7 @@ class Effects(QWidget):
             self.builder.style().unpolish(self.builder)
             self.builder.style().polish(self.builder)
         self.board.clicked = self.layers.key if enabled else lambda k: None
+        self.board.dragged = self.layers.sweep if enabled else None
         self.board.setCursor(Qt.PointingHandCursor if enabled else Qt.ArrowCursor)
 
     def row_changed(self, row):
@@ -524,14 +616,19 @@ class Effects(QWidget):
     def refresh(self):
         kind = self.pc_kind()
         item = self.list.currentItem()
-        self.title.setText(item.text() if item else "")
+        editing = kind == -1 and not self.layers.isHidden()
+        self.title.setText((item.text() if item else "") + (
+            "  ·  " + tr(layers.CATALOG[self.layers.item["effect"]].name) if editing and self.layers.item else ""))
+        empty = kind == -1 and not self.layers.item
         off = self.mode() == 0
-        self.custom.setVisible(kind is not None)
-        self.reset_button.setVisible(kind is not None)
+        # Next to the list of effects the settings of some layer would say nothing.
+        for view in (self.custom, self.reset_button):
+            view.setVisible(editing and not empty or kind not in (None, -1))
         self.brightness_box.setDirection(QBoxLayout.LeftToRight if kind is not None else QBoxLayout.TopToBottom)
         if kind is not None and getattr(self, "shown_kind", None) != kind:
             self.show_cfg()
         self.apply.setVisible(kind is not None)
+        self.apply.setEnabled(self.streaming or not empty)
         for w in (self.captions[1], self.sliders[1]):
             w.setVisible(kind is None)
         self.bar.setStretch(1, 1 if kind is None else 0)
@@ -543,7 +640,10 @@ class Effects(QWidget):
         self.sliders[0].setMinimum(1 if kind is not None else 0)
         self.board.layout_keys()
         if kind is None:
-            self.desc.setText(tr("Штатный эффект применяется сразу. Превью показывает подсветку клавиатуры."))
+            self.desc.setText(tr("Эффекты с ПК и конструктор заработают после установки прошивки." if self.locked else
+                                 "Штатный эффект применяется сразу. Превью показывает подсветку клавиатуры."))
+        elif empty:
+            self.desc.setText("")
         else:
             effect = self.current_effect()
             extra = ""
@@ -554,7 +654,7 @@ class Effects(QWidget):
                     effect = fx.BY_ID["strobe"]
                     self.desc.setText(tr(effect.id) if languages.LANG else effect.desc)
                 else:
-                    self.desc.setText("" if self.layers.isHidden() else tr("Верхний слой рисуется последним. Нажимай клавиши на схеме для выбора зоны."))
+                    self.desc.setText("" if self.layers.isHidden() else tr("Клавиши слоя выбирай на схеме: щёлкай или веди мышью. Верхний слой рисуется поверх остальных."))
             else:
                 self.desc.setText((tr(effect.id) if languages.LANG else effect.desc) + extra)
         self.source.setToolTip(
@@ -626,7 +726,8 @@ class Effects(QWidget):
             return
         frame = self.engine.frame(effect, {} if kind == -1 else self.values(effect), self.host.board.colors)
         error = self.engine.audio.error if effect.audio else ""
-        self.board.note = tr("Нет звука") + " · " + error if error else ""
+        self.board.note = (tr("Нет звука") + " · " + error if error else
+                           tr("Слоёв пока нет. Нажми «+» слева.") if kind == -1 and not self.layers.item else "")
         if items is not None:
             self.show_frame(self.host.automation.scale(frame), "● играет в клавиатуре")
             self.steer(items)
@@ -718,7 +819,8 @@ class Effects(QWidget):
     def offline(self, message):
         if self.pc_kind() is not None:
             return
-        self.board.note = tr("Нет связи с клавиатурой · превью идёт с неё")
+        self.board.note = tr("Нет связи с клавиатурой · превью идёт с неё" if self.host.port.property("offline")
+                             else "Заводская прошивка не показывает превью")
         self.board.colors = ["#000000"] * 81
         self.source.setText("")
         self.board.update()
@@ -734,9 +836,13 @@ class Effects(QWidget):
         self.custom_box = box
         self.save_timer = QTimer(self, singleShot=True, interval=700)
         self.save_timer.timeout.connect(self.host.persist)
+        self.save_timer.timeout.connect(self.layers.note)
         return card
 
     def retranslate(self):
+        if self.locked:  # the hints of the grey rows
+            self.lock(False)
+            self.lock(True)
         self.layers.retranslate()
         self.layer_view(self.pc_kind()==-1 and not self.layers.isHidden())
         for row in range(self.list.count()):
@@ -769,7 +875,7 @@ class Effects(QWidget):
     def current_effect(self):
         kind = self.pc_kind()
         if kind == -1:
-            return self.layers.mix.instance(self.layers.item)[1]
+            return self.layers.mix.instance(self.layers.item)[1] if self.layers.item else None
         return fx.EFFECTS[kind] if kind is not None else None
 
     def values(self, effect):
@@ -778,7 +884,7 @@ class Effects(QWidget):
         return {**fx.defaults(effect), **self.cfg["fx"].get(effect.id, {})}
 
     def export_cfg(self):
-        return {**self.cfg,"stack":self.layers.mix.items,"mixes":self.layers.presets}
+        return {**self.cfg,"stack":self.layers.mix.items,"blank":True,"mixes":self.layers.presets}
 
     def set_cfg(self, data):
         self.cfg = checked_cfg(data or {})
@@ -801,8 +907,9 @@ class Effects(QWidget):
             from PySide6.QtWidgets import QCheckBox
 
             v = self.values(effect)
-            if effect.palette:
-                lay.addWidget(self.palette_row(v["stops"]))
+            self.palette = self.palette_row(v["stops"]) if effect.palette else None
+            if self.palette is not None:
+                lay.addWidget(self.palette)
             for prm in effect.params:
                 if prm.kind != "choice":
                     continue
@@ -878,8 +985,20 @@ class Effects(QWidget):
         caption = text("ЦВЕТА", "section")
         caption.setFixedWidth(76)
         row.addWidget(caption)
+        dots = []
+
+        def reorder(done):
+            order = [dot.colour.name() for dot in dots]
+            if done:  # the row is built anew, but not under the mouse event
+                QTimer.singleShot(0, lambda: self.set_stops(order))
+            else:
+                self.set_value("stops", order, save=False)  # seen on the keyboard at once
+
         for i, colour in enumerate(stops):
             b = ColorStop(colour)
+            b.dots = dots
+            b.ordered.connect(reorder)
+            dots.append(b)
             b.clicked.connect(lambda checked=False, k=i: self.edit_color(k))
             b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda pos, k=i: self.remove_color(k))
@@ -914,8 +1033,14 @@ class Effects(QWidget):
         return list(self.values(effect)["stops"]) if effect is not None and effect.palette else None
 
     def set_stops(self, stops):
+        """Only the row of colours is built anew, the sliders below stay as they are."""
         self.set_value("stops", stops)
-        self.show_cfg()
+        old, self.palette = self.palette, self.palette_row(stops)
+        no_key_focus(self.palette)
+        self.settings.layout().replaceWidget(old, self.palette)
+        old.hide()
+        old.deleteLater()
+        localize(self.palette)
 
     def reset_effect(self):
         effect = self.current_effect()
@@ -993,6 +1118,9 @@ class Effects(QWidget):
         if self.pc_kind() is None:
             self.push.stop()
             self.push_native()
+            return
+        if not self.streaming and self.current_effect() is None:
+            self.host.notify("Слоёв пока нет. Нажми «+» слева.")
             return
         self.steered = None
         if self.streaming:
@@ -1155,6 +1283,7 @@ class KeysPage(QWidget):
 
     # -- data ------------------------------------------------------------------
     def read_backup(self):
+        self.backup_error = None
         try:
             from native import validate_layout
             data = read_json(self.backup_path, 65536)
@@ -1163,17 +1292,23 @@ class KeysPage(QWidget):
             validate_layout(backup, encoders or {0: (0, 0), 1: (0, 0)})
             backup["knobs"] = encoders
             return backup
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            pass
-        return None
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            # Never replace an unreadable original with an already remapped layout.
+            self.backup_error = str(exc) or type(exc).__name__
+            return None
 
     def save_backup(self):
+        if self.backup_error:
+            self.host.notify(f"{self.backup_path.name} · {self.backup_error}")
+            return
         data = {str(k): list(v) for k, v in self.backup.items() if k != "knobs"}
         data["knobs"] = {str(k): list(v) for k, v in self.backup.get("knobs", {}).items()}
         try:
             write_profile(self.backup_path, data)
-        except OSError:
-            pass
+        except OSError as exc:
+            self.host.notify(f"{self.backup_path.name} · {exc}")
 
     def default(self, layer, idx):
         if self.backup and layer in self.backup:
@@ -1199,8 +1334,20 @@ class KeysPage(QWidget):
             self.backup["knobs"] = dict(self.knobs)
             self.save_backup()
         self.busy(False)
+        for b in self.knob_buttons:
+            b.setEnabled(True)
         self.redraw()
         self.retarget()
+
+    def absent(self, reason):
+        """Nothing was read yet and nothing can be: say why instead of waiting."""
+        if self.codes:
+            return
+        self.busy(True)
+        self.title.setText(tr(reason))
+        for b in self.knob_buttons:
+            b.setText("—")
+            b.setEnabled(False)
 
     def snapshot(self):
         return (self.codes[1], self.codes[0], dict(self.knobs)) if self.codes and self.knobs else None
@@ -1290,7 +1437,9 @@ class KeysPage(QWidget):
                 side = ("←  Влево", "Вправо  →")[direction]
                 action = tr(name(self.knobs[self.layer][direction]))
                 b.setToolTip(action)
-                b.setText(f"{tr(side)}  ·  " + b.fontMetrics().elidedText(action, Qt.ElideRight, 122))
+                side, metrics = f"{tr(side)}  ·  ", b.fontMetrics()
+                room = min(122, 186 - metrics.horizontalAdvance(side))
+                b.setText(side + metrics.elidedText(action, Qt.ElideRight, room))
 
     def retarget(self):
         kind, value = self.target
@@ -1404,7 +1553,7 @@ class KeysPage(QWidget):
 
     # -- actions ---------------------------------------------------------------
     def assign(self, value):
-        from native import allowed, known
+        from native import MIXES, allowed, known
 
         mods = self.mods()
         if mods and 0x04 <= value <= 0xE7:
@@ -1415,6 +1564,9 @@ class KeysPage(QWidget):
                 return
             old = self.knobs[self.layer][target]
             default = self.knob_default(self.layer, target)
+            if value in MIXES:  # the knob goes its own way in the firmware
+                self.host.notify("Это действие нельзя назначить")
+                return
             if value == old:
                 self.mark_current()
                 return
@@ -1428,6 +1580,9 @@ class KeysPage(QWidget):
             return
         old = self.codes[self.layer][target]
         default = self.default(self.layer, target)
+        if value in MIXES and protocol.LINK.streamer.version < 9:
+            self.host.notify("Нужна прошивка V9. Она есть в настройках.")
+            return
         if not allowed(self.layer, target, value, default):
             self.host.notify("Клавишу Fn переназначить нельзя: без неё пропадёт слой Fn")
             return
@@ -1656,10 +1811,12 @@ class Hotkeys(QWidget):
         for i, (edit, action) in enumerate(self.rows):
             seq = edit.keySequence()
             data.append([seq.toString(), action.currentData()])
+            if seq.isEmpty():
+                if not self.valid_action(action.currentData()):
+                    data[-1][1] = "Показать редактор"
+                continue
             if not self.valid_action(action.currentData()):
                 problems.append(str(i + 1))
-                continue
-            if seq.isEmpty():
                 continue
             combo = seq[0]
             code = combo.key()

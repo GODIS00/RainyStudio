@@ -4,7 +4,7 @@
 
 [Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [Русский](docs/README.ru.md)
 
-Rainy Studio is unofficial Windows software for the **Wobkey Rainy 75 Pro**. Set per-key RGB colors, combine up to six lighting effects and save an animation to the keyboard. With the Rainy Studio firmware, it plays over USB or 2.4 GHz wireless even after you close the app.
+**Rainy Studio 1.0.0-beta** lets you configure 18 built-in effects, keys and the knob on the Wobkey Rainy 75 Pro with factory firmware V0111. With **V9**, the keyboard stores up to five mixes and plays them over USB or 2.4 GHz with the app closed.
 
 ![Effects](docs/img/effects-en.png)
 
@@ -13,8 +13,8 @@ Rainy Studio is unofficial Windows software for the **Wobkey Rainy 75 Pro**. Set
 ## Features
 
 - 35 animations: flowing colors, key reactions, an equalizer, system load. Plus the 18 factory ones.
-- A constructor with up to six layers. Save the result to the keyboard and it plays without the app.
-- Per-key painting, gradients, saved profiles.
+- 15 ready-made mixes and a constructor with up to six layers. Drag to reorder colors and undo layer edits.
+- Per-key painting, gradients, saved profiles, .rainy files to share a look.
 - Remapping of keys and the knob on the main and Fn layers.
 - A lighting profile for each program, global shortcuts.
 - Battery level, alerts, lights off when nobody types.
@@ -35,23 +35,27 @@ Rainy Studio is unofficial Windows software for the **Wobkey Rainy 75 Pro**. Set
    - `RainyStudio-…-setup.exe`: the installer. It needs no administrator rights, adds the app to the Start menu, and the app starts faster.
    - `RainyStudio-…-portable.zip`: the archive. Unpack it and run `RainyStudio.exe`.
 
-   The files are not signed, so Windows may show a SmartScreen warning.
+   The executables have no Windows code signature, so Windows may show a SmartScreen warning.
 2. Connect the keyboard with a cable and select USB with **Fn + Tab → Esc**.
-3. Install the firmware as described below. Without it the factory effects and remapping work, custom colors and animations do not.
+3. For per-key RGB and custom animations, install V9 below. Skip this step for built-in effects and remapping.
 
 The app starts in the language of your Windows if it knows it, otherwise in English. You can change it in the settings.
+
+## Save a mix on V9
+
+In the constructor, save to the keyboard, choose a slot and keep the keyboard powered for at least five seconds after saving. Assign Fn + 1 through Fn + 5 to switch mixes. Existing bindings are preserved. Press the active combination again to return to the built-in effect. Audio and system load effects still need the app.
 
 ## Firmware
 
 This repository does not contain Wobkey's firmware. It holds only our add-on, and the app takes the factory image from the official file.
 
 1. Open the firmware section on the [Wobkey website](https://www.wobkey.com/pages/rainy_75_support) and download RGB Firmware for Standard/Pro. Do not run it.
-2. In the app open Settings → Firmware → Choose file… and pick the downloaded file.
-3. Accept the risk, click Rainy Studio V8 and keep the cable connected until the app confirms CRC `2f71aaf1`.
+2. The setup assistant opens on the first start. Later you find it in Settings → Device. Click Choose file… and pick the downloaded file.
+3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `913041d0`.
 
 An interrupted update can disable the keyboard. [Recovery over SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) needs a hardware programmer. The receiver keeps its own firmware.
 
-**Back to the factory firmware:** click Factory V0111 on the same page, its CRC is `85e44b00`. The same from source:
+**Back to the factory firmware:** click Factory V0111 in Settings → Firmware, its CRC is `85e44b00`. The same from source:
 
 ```powershell
 python src/firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions).exe" --install stock
@@ -59,11 +63,11 @@ python src/firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Vers
 
 ## If something does not work
 
-The app writes errors and lost connections to `errors.log`. Open its folder in Settings → General → Error log. Attach the file to your report and mention the app version, shown at the bottom left of the settings. The log contains no key presses, and the path to your user folder is cut out.
+The app writes errors and lost connections to `errors.log`. Open its folder in Settings → General → Error log. Easier still, save a report in Settings → Device → Save report…: it includes the log and the facts about the keyboard. Attach the file to your report and mention the app version, shown at the bottom left of the settings. The log contains no key presses, and the path to your user folder is cut out.
 
 ## Data and privacy
 
-The app does not use the internet. Settings and the error log are stored in `%LOCALAPPDATA%\RainyStudio`. They stay there after the app is removed, together with the backup of the key layout. Key presses are polled only for animations and for switching the lights off, and are never recorded or sent anywhere. Sound for the equalizer is processed locally too.
+The app does not go online on its own. It contacts GitHub only, and only when you click Check for updates or switch on Check once a day in Settings → Updates; the daily check is off by default. It sends nothing about you or the keyboard, though GitHub sees your IP address like any website does. Settings and the error log are stored in `%LOCALAPPDATA%\RainyStudio`. They stay there after the app is removed, together with the backup of the key layout. Key presses are polled only for animations and for switching the lights off, and are never recorded or sent anywhere. Sound for the equalizer is processed locally too.
 
 ## Building from source
 
@@ -77,7 +81,7 @@ python src/studio.py                              # run
 python -m unittest                                # tests, no keyboard needed
 python tests/verify.py                            # firmware check in a RISC-V emulator
 pyinstaller packaging/RainyStudio.spec            # dist/RainyStudio.exe
-python packaging/release.py                       # installer, archive and their hashes in dist
+python packaging/release.py                       # installer, archive, their hashes and signature in dist (needs the author's key)
 ```
 
 The installer needs [Inno Setup 7](https://jrsoftware.org/isdl.php).

@@ -10,11 +10,13 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
 )
-from PySide6.QtWidgets import QSizePolicy, QLabel, QAbstractButton, QLayout, QPushButton, QSlider, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton, QLabel, QLayout, QPushButton, QScrollArea, QSizePolicy, QSlider, QWidget,
+)
 
 from profiles import KEYS, PRESETS, mix
 from languages import tr
-from theme import FONT, ICON_FONTS
+from theme import FONT, icon_font
 
 NO_PEN = Qt.PenStyle.NoPen
 CENTER = Qt.AlignmentFlag.AlignCenter
@@ -48,6 +50,40 @@ def key_rects(unit, left, top, gap):
         QRectF(left + x * unit + gap, top + y * unit + gap, w * unit - 2 * gap, unit - 2 * gap)
         for _, x, y, w in KEYS
     ]
+
+
+class Strip(QScrollArea):
+    """A row of cards that the mouse wheel moves sideways, one card a notch."""
+
+    def __init__(self, step):
+        super().__init__()
+        self.step = step
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        bar = self.horizontalScrollBar()
+        self.slide = QVariantAnimation(self, duration=170, easingCurve=QEasingCurve.Type.OutCubic)
+        self.slide.valueChanged.connect(lambda value: bar.setValue(round(value)))
+        bar.sliderPressed.connect(self.slide.stop)
+
+    def move_by(self, distance):
+        bar, slide = self.horizontalScrollBar(), self.slide
+        going = slide.state() == QVariantAnimation.State.Running
+        # Quick turns add up instead of starting over from where the row is now.
+        goal = (slide.endValue() if going else bar.value()) + distance
+        goal = float(min(bar.maximum(), max(bar.minimum(), goal)))
+        slide.stop()
+        slide.setStartValue(float(bar.value()))
+        slide.setEndValue(goal)
+        slide.start()
+
+    def wheelEvent(self, event):
+        exact, turn = event.pixelDelta(), event.angleDelta()
+        event.accept()
+        if not exact.isNull():  # a touchpad: it is smooth already
+            self.slide.stop()
+            bar = self.horizontalScrollBar()
+            bar.setValue(bar.value() - (exact.x() or exact.y()))
+        elif turn.x() or turn.y():
+            self.move_by(-(turn.y() or turn.x()) / 120 * self.step)
 
 
 class Thumbnail(QPushButton):
@@ -205,10 +241,15 @@ class Keyboard(QWidget):
     def layout_keys(self):
         overlay = getattr(self, "overlay", None)
         # Keys never hide under a floating panel: leave room for all of it.
+        if overlay is not None:
+            overlay.layout().activate()  # its rows may have changed just now
         inset = overlay.sizeHint().height() + 8 if overlay is not None else 0
-        self.unit = min((self.width() - 28) / 16.4, (self.height() - inset - 30) / 6.27)
+        # The case and some air around it, or its shadow would end in a hard line.
+        # Above a floating panel the shadow has the panel's room to fade in.
+        self.unit = min((self.width() - 44) / 16.4, (self.height() - inset - (32 if overlay is not None else 42)) / 6.27)
         x = (self.width() - 16.4 * self.unit) / 2
-        y = (self.height() - inset - 6.27 * self.unit) / 2
+        free = self.height() - inset - 6.27 * self.unit - 28
+        y = 13 + free / 2 - min(3, free / 4)
         if overlay is not None:
             ow = min(self.width() - 8, max(600, int(16.4 * self.unit + 24)))
             oh = overlay.sizeHint().height()
@@ -235,10 +276,13 @@ class Keyboard(QWidget):
             # A floating card with a soft drop shadow and a light top rim.
             body = self.case.adjusted(0.5, 0.5, -0.5, -0.5)
             p.setPen(NO_PEN)
+            side = max(0.0, min(14.4, body.left() - 1, self.width() - body.right() - 1))
+            above = max(0.0, min(5.8, body.top() - 1))
+            below = max(0.0, min(18.7, self.height() - body.bottom() - 1))
+            p.setBrush(QColor(0, 0, 0, 14))
             for i in range(6, 0, -1):
-                spread = i * 2.4
-                p.setBrush(QColor(0, 0, 0, 14))
-                p.drawRoundedRect(body.adjusted(-spread, -spread * 0.4, spread, spread * 1.3), 20 + spread, 20 + spread)
+                k = i / 6
+                p.drawRoundedRect(body.adjusted(-side * k, -above * k, side * k, below * k), 20 + side * k, 20 + side * k)
             p.setBrush(QColor("#1f2027"))
             p.setPen(QPen(QColor("#2e2f39"), 1))
             p.drawRoundedRect(body, 20, 20)
@@ -283,8 +327,15 @@ class Keyboard(QWidget):
                     p.drawText(local.translated(0, -self.unit * 0.14), CENTER, label)
                     p.drawText(local.translated(0, self.unit * 0.16), CENTER, caption)
                 else:
-                    p.setFont(font(max(9, round(self.unit * (0.2 if len(label) > 3 else 0.27))), True))
-                    p.drawText(local, CENTER, label)
+                    size = max(9, round(self.unit * (0.2 if len(label) > 3 else 0.27)))
+                    while True:
+                        p.setFont(font(size, True))
+                        fits = p.fontMetrics().horizontalAdvance(label) <= rect.width() - 2
+                        if fits or size <= 7:
+                            break
+                        size -= 1
+                    if fits:  # on a tiny board no name is better than half a name
+                        p.drawText(local, CENTER, label)
             cache[key] = sprite
         return sprite
 
@@ -511,7 +562,7 @@ class NavButton(QAbstractButton):
                 p.setBrush(hover)
                 p.setPen(NO_PEN)
                 p.drawRoundedRect(pill, 16, 16)
-            icon = QFont(ICON_FONTS)
+            icon = QFont(icon_font())
             icon.setPixelSize(20)
             p.setFont(icon)
             p.setPen(QColor(c.get("onSecondaryContainer" if self.isChecked() else "onSurfaceVariant", "#ccc")))
@@ -556,8 +607,13 @@ class SmoothSlider(QSlider):
         self.grow.valueChanged.connect(self._scaled)
         self.hover_anim = QVariantAnimation(self, duration=160)
         self.hover_anim.valueChanged.connect(self._hover)
-        self.valueChanged.connect(self._follow)
         self.dragging = False
+
+    def sliderChange(self, change):
+        # Not the signal: values are also set while signals are blocked.
+        if change == QSlider.SliderChange.SliderValueChange:
+            self._follow(self.value())
+        super().sliderChange(change)
 
     # -- animation hooks -----------------------------------------------------
     def _shown(self, value):
@@ -581,6 +637,11 @@ class SmoothSlider(QSlider):
         anim.start()
 
     def _follow(self, value):
+        if not self.isVisible():
+            # Being built: it appears where it belongs instead of travelling there.
+            self.glide.stop()
+            self.shown = float(value)
+            return
         # Dragging: a short glide keeps the knob soft but close to the pointer.
         self._animate(self.glide, self.shown, value, 70 if self.dragging else 220)
 
@@ -690,8 +751,15 @@ class SmoothSlider(QSlider):
 
 
 class ConnectionBadge(QLabel):
+    clicked = Signal()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+
     def __init__(self, value):
         super().__init__(value)
+        self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(30)
         self.setContentsMargins(24, 0, 12, 0)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)

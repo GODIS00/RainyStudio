@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QFileDialog, QSpinBox, QStackedWidget, QCheckBox,
 from firmware import update
 import journal
 import languages
+import looks
 from languages import flash_error, tr, LANGS, PREF
 from profiles import PROFILE, write_profile
 import protocol
@@ -71,7 +72,7 @@ def glyph(code, color="#c1c6d3"):
     icon = QPixmap(64, 64)
     icon.fill(Qt.transparent)
     with QPainter(icon) as painter:
-        font = QFont(theme.ICON_FONTS)
+        font = QFont(theme.icon_font())
         font.setPixelSize(54)
         painter.setFont(font)
         painter.setPen(QColor(color))
@@ -80,6 +81,8 @@ def glyph(code, color="#c1c6d3"):
 
 
 class Preferences(QWidget):
+    told = Signal(str)  # what the firmware section says, for the assistant
+
     def __init__(self, host):
         super().__init__(host)
         self.host = host
@@ -309,6 +312,11 @@ class Preferences(QWidget):
         box.addWidget(self.rules_view, 1)
 
         section("Конфигурации", 0xe8b7)
+        line = setting("Профиль .rainy")
+        button(line, "Импорт", lambda: looks.load(host))
+        button(line, "Экспорт", lambda: looks.save(host))
+        label("Раскраска, микс и раскладка в одном файле. Файл .rainy можно перетащить в окно программы.")
+        separator()
         for key, name in (("layout", "Основной слой, Fn и крутилка"), ("shortcuts", "Горячие клавиши")):
             line = setting(name)
             button(line, "Импорт", lambda checked=False, k=key: host.transfer.start(k, True))
@@ -339,7 +347,7 @@ class Preferences(QWidget):
         box.addWidget(self.risk)
         line = row()
         self.buttons = []
-        for key, name in (("v8", "Rainy Studio V8"), ("stock", "Заводская V0111")):
+        for key, name in (("v9", "Rainy Studio V9"), ("stock", "Заводская V0111")):
             b = button(line, name, lambda checked=False, k=key: self.prepare(k))
             b.setEnabled(False)
             self.risk.toggled.connect(b.setEnabled)
@@ -351,6 +359,15 @@ class Preferences(QWidget):
         self.info.setTextFormat(Qt.PlainText)
         self.info.hide()
         box.addStretch()
+        from device import Device
+        section("Устройство", 0xe765)
+        box.setSpacing(9)
+        self.device = Device(host)
+        box.addWidget(self.device, 1)
+        from updater import Updates
+        section("Обновления", 0xe895)
+        self.updates = Updates(host)
+        box.addWidget(self.updates, 1)
         nav.addStretch()
         device = QLabel("Rainy 75 Pro   /   ANSI")
         device.setObjectName("sub")
@@ -363,6 +380,10 @@ class Preferences(QWidget):
         button(nav, "Закрыть", self.reject)
         self.sections.button(0).setChecked(True)
         stack.currentChanged.connect(self.section_changed)
+
+    def say(self, text):
+        self.info.setText(text)
+        self.told.emit(text)
 
     def show_factory(self):
         """The factory image is not ours to hand out: it comes from the maker's file."""
@@ -383,8 +404,9 @@ class Preferences(QWidget):
         try:
             update.adopt(path)
             self.info.hide()
+            self.told.emit("")
         except (ValueError, OSError) as error:
-            self.info.setText(flash_error(error))
+            self.say(flash_error(error))
             self.info.show()
         self.show_factory()
 
@@ -486,22 +508,22 @@ class Preferences(QWidget):
         self.risk.setChecked(False)
         self.info.show()
         try:
-            images = {key: update.image(key)[-4:] for key in update.IMAGES}
+            images = {target: update.image(target)[-4:]}
             with update.wired() as device:
                 current = update.query(device)
             if current[::-1].hex() not in update.KNOWN:
                 raise ValueError("Unknown CRC " + current[::-1].hex())
         except update.Missing as exc:
-            self.info.setText(flash_error(exc))
+            self.say(flash_error(exc))
             return
         except (ValueError, OSError) as exc:
             journal.LOG.exception("Firmware update not started: %s", target)
-            self.info.setText(tr("Запись не начата. Проверь USB и режим Esc.") + " " + flash_error(exc))
+            self.say(tr("Запись не начата. Проверь USB и режим Esc.") + " " + flash_error(exc))
             return
         if current == images[target]:
-            self.info.setText(tr("Уже установлено") + " · CRC " + current[::-1].hex())
+            self.say(tr("Уже установлено") + " · CRC " + current[::-1].hex())
             return
-        name = {"v8":"Rainy Studio V8","stock":tr("Заводская V0111")}[target]
+        name = {"v9":"Rainy Studio V9","stock":tr("Заводская V0111")}[target]
         if not self.ask("Установить", name + "\nCRC " + current[::-1].hex() + " → " +
                         images[target][::-1].hex() + "\n" + tr("Не отключай USB. Дождись проверки CRC.")):
             return
@@ -519,7 +541,7 @@ class Preferences(QWidget):
         self.language.setEnabled(False)
         self.startup.setEnabled(False)
         self.risk.setEnabled(False)
-        self.info.setText(tr("Не отключай USB. Дождись проверки CRC."))
+        self.say(tr("Не отключай USB. Дождись проверки CRC."))
         self.progress.setValue(0)
         self.progress.show()
         self.job = Flash(self, target, current)
@@ -549,10 +571,10 @@ class Preferences(QWidget):
         self.risk.setEnabled(True)
         if self.job.error:
             self.progress.hide()
-            self.info.setText(tr("Запись не подтверждена") + " · " + flash_error(self.job.error))
+            self.say(tr("Запись не подтверждена") + " · " + flash_error(self.job.error))
         else:
             self.progress.setValue(100)
-            self.info.setText(tr("Установлено. CRC проверена."))
+            self.say(tr("Установлено. CRC проверена."))
         host.monitor.start()
         host.probe()
 

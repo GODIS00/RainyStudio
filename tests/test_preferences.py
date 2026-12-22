@@ -21,7 +21,7 @@ class SettingsTests(unittest.TestCase):
         crc = {name: bytes.fromhex(value)[::-1] for value, name in update.KNOWN.items()}
         for name in update.IMAGES:
             self.assertEqual(update.image(name)[-4:], crc[name])
-        for source, target in (("studio", "stock"), ("v6", "v8"), ("v7", "v8"), ("v8a", "v8"), ("stock", "v8"), ("v8", "stock")):
+        for source, target in (("studio", "stock"), ("v6", "v9"), ("v7", "v9"), ("v8a", "v9"), ("v8", "v9"), ("stock", "v9"), ("v9", "stock")):
             dev = Mock()
             dev.write.return_value = 64
             dev.read.return_value = bytes.fromhex("05020000")
@@ -41,7 +41,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_invalid_firmware(self):
         """A damaged patch or factory image never becomes an image to install."""
-        stock, made = update.image("stock"), update.image("v8")
+        stock, made = update.image("stock"), update.image("v9")
         bad = bytearray(stock)
         bad[500] ^= 1
         with tempfile.TemporaryDirectory() as directory:
@@ -52,12 +52,12 @@ class SettingsTests(unittest.TestCase):
                 for damaged in (source[:-9] + b"?" + source[-8:], source[:60] + b"?" + source[61:], b""):
                     (base / update.PATCH).write_bytes(damaged)
                     with self.assertRaises((ValueError, zlib.error)):
-                        update.image("v8")
+                        update.image("v9")
                 (base / update.PATCH).write_bytes(source)
-                self.assertEqual(update.image("v8"), made)
+                self.assertEqual(update.image("v9"), made)
                 (base / update.STOCK).write_bytes(bad)
                 with self.assertRaises(update.Missing):
-                    update.image("v8")
+                    update.image("v9")
 
     def test_factory_image_from_the_updater(self):
         stock = update.image("stock")

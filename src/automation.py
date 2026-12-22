@@ -172,22 +172,42 @@ class Automation:
         self.resting = False
         if self.rest_timer.isActive():
             self.rest_timer.start(250)
-        if not h.online:
-            return
+        if h.online and self.relight():
+            h.notify("Подсветка включена")
+
+    def relight(self):
+        """Puts back what the keyboard showed before something covered it."""
+        h = self.host
         if self.active in h.entries:
             h.connection.submit("send", RuleFrame(fade(*h.entries[self.active])))
         elif h.effects.streaming:
             h.effects.tick()
         elif protocol.LINK.streamer.version < 8 or h.connection.pictures():
-            return
+            return False
         elif h.last_frame is not None:
             h.connection.submit("send", h.last_frame)
         else:
             h.connection.submit("reset")
-        h.notify("Подсветка включена")
+        return True
 
     def shade(self):
         return 0 if self.resting else self.factor
+
+    wanted = None
+
+    def hand_over(self):
+        """Firmware V9 puts the light out by itself, also without the program. It gets
+        the setting once it has settled: every change is written to its memory."""
+        h, link = self.host, protocol.LINK
+        if not h.online or link.streamer.version < 9 or link.idle is None:
+            return
+        wanted = min(60, h.power["rest_after"]) if h.power["rest"] else 0
+        if wanted != link.idle and wanted == self.wanted and not h.connection.running:
+            h.connection.submit("idle", wanted)
+        elif h.stored is None and not h.connection.running:
+            h.stored = []  # asked once; the tray menu names the mixes
+            h.connection.submit("slots")
+        self.wanted = wanted
 
     def battery(self):
         h = self.host
@@ -298,6 +318,7 @@ class Automation:
         if h.updating or h.exiting or h.transfer.writing:
             return
         self.battery()
+        self.hand_over()
         if self.resting:
             return
         if not h.rules and not self.active:
