@@ -16,6 +16,7 @@ import device
 import fx
 import layers
 import mix
+from profiles import KEYS
 import protocol
 import studio
 from firmware import update
@@ -136,11 +137,17 @@ class WindowTests(unittest.TestCase):
         a = self.w.assistant
         self.w.switch(5)
         self.assertFalse(a.install.isEnabled())
+        self.assertEqual(a.stage, 0)
+        a.play()
+        lit = {KEYS[i][0] for i, colour in enumerate(a.board.colors) if colour != "#000000"}
+        self.assertEqual(lit, set(a.HINT))
         self.answer("USB", None, 0)
         with patch.object(update, "factory", side_effect=update.Missing("no")):
             a.refresh()
             a.risk.setChecked(True)
             self.assertTrue(a.sources[1].isVisible())
+            self.assertTrue(a.file.text.isVisible())
+            self.assertFalse(a.flash.text.isVisible())
             self.assertFalse(a.install.isEnabled())
         with patch.object(update, "factory", return_value=b"x"):
             a.refresh()
@@ -154,8 +161,15 @@ class WindowTests(unittest.TestCase):
             a.refresh()
             self.assertTrue(a.begin.isVisible())
             self.assertFalse(a.install.isVisible())
+            self.assertFalse(a.steps.isVisible())
+            a.play()
+            self.assertGreater(len(set(a.board.colors)), 10)
             a.begin.click()
         self.assertEqual(self.w.pages.currentIndex(), 0)
+        self.assertFalse(a.player.isActive())
+        for page, tile in enumerate(a.tiles.findChildren(device.Tile)):
+            tile.click()
+            self.assertEqual(self.w.pages.currentIndex(), page)
 
     def test_badge(self):
         self.w.open_device()

@@ -169,6 +169,14 @@ QLabel#port[offline="true"] {{ color:{MUTED}; background:{HIGH}; border:1px soli
 QLabel#badge {{ color:white; font: 12px "{FONT}"; background:{grad};
   border-radius:10px; padding:3px 10px; }}
 
+QLabel#step {{ font: 12px "{FONT}"; color:{MUTED}; background:{HIGH}; border-radius:14px; }}
+QLabel#step[stage="now"] {{ background:{grad}; color:white; }}
+QLabel#step[stage="done"] {{ background:{rgba(GOOD, 0.16)}; color:{GOOD}; }}
+QLabel#heading[stage="later"] {{ color:{MUTED}; }}
+QPushButton#tile {{ background:{CARD}; border:1px solid {LINE}; border-radius:16px; padding:0; min-height:106px; }}
+QPushButton#tile:hover, QPushButton#tile:focus {{ background:{HIGH}; border-color:{a}; }}
+QLabel#tileGlyph {{ font: 20px {ICONS}; color:{tint}; }}
+
 QFrame#card {{ background:{CARD}; border-radius:16px; border:1px solid {LINE}; }}
 QFrame#tabbar {{ background:{CARD}; border-radius:16px; border:1px solid {LINE}; }}
 QFrame#segmented {{ background:{LOW}; border-radius:14px; border:1px solid {LINE}; }}

@@ -1,11 +1,12 @@
 """The keyboard itself: the assistant that gets it ready, and the page that tells
 what it is, checks its keys and lights, and writes a report for a complaint."""
+import math
 import platform
 from pathlib import Path
 from statistics import median
 
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
@@ -16,8 +17,9 @@ import languages
 from languages import tr
 import layers
 import mix
-from profiles import PROFILE
+from profiles import KEYS, PROFILE
 import protocol
+import ready as mixes
 from version import VERSION
 from widgets import Keyboard
 
@@ -315,91 +317,180 @@ class Device(QWidget):
             self.host.notify(tr("Ошибка записи") + f" · {error}")
 
 
-class Step(QFrame):
+class Step(QWidget):
+    """One line of the assistant. Only the current one shows what there is to do."""
+
     def __init__(self, number, title):
         super().__init__()
-        self.setObjectName("card")
         self.number = number
         line = QHBoxLayout(self)
-        line.setContentsMargins(18, 14, 18, 14)
-        line.setSpacing(16)
-        self.sign = label(str(number), "badge")
-        self.sign.setFixedSize(34, 30)
+        line.setContentsMargins(18, 9, 18, 9)
+        line.setSpacing(14)
+        self.sign = label(str(number), "step")
+        self.sign.setFixedSize(28, 28)
         self.sign.setAlignment(Qt.AlignCenter)
         line.addWidget(self.sign, 0, Qt.AlignTop)
         self.body = QVBoxLayout()
-        self.body.setSpacing(7)
+        self.body.setSpacing(6)
         line.addLayout(self.body, 1)
-        self.body.addWidget(label(title, "heading"))
+        self.title = label(title, "heading")
+        self.title.setMinimumHeight(28)
+        head = QHBoxLayout()
+        self.body.addLayout(head)
+        head.addWidget(self.title)
+        head.addStretch()
+        self.result = label("")
+        head.addWidget(self.result)
         self.text = label("", wrap=True)
         self.body.addWidget(self.text)
 
-    def show_state(self, text, done):
-        self.text.setText(tr(text))
+    def show_state(self, text, done, current):
+        for view, shown in ((self.text, current), (self.result, done)):
+            view.setText(tr(text))
+            view.setVisible(shown)
         self.sign.setText("✓" if done else str(self.number))
+        stage = "done" if done else "now" if current else "later"
+        if self.sign.property("stage") != stage:
+            for view in (self.sign, self.title):
+                view.setProperty("stage", stage)
+                view.style().unpolish(view)
+                view.style().polish(view)
+
+
+class Tile(QPushButton):
+    """A big button: a sign, a name and a line about it."""
+
+    def __init__(self, glyph, name, text, slot):
+        super().__init__()
+        self.setObjectName("tile")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAccessibleName(name)
+        self.clicked.connect(lambda: slot())
+        box = QVBoxLayout(self)
+        box.setContentsMargins(16, 13, 16, 13)
+        box.setSpacing(4)
+        for view in (label(glyph, "tileGlyph"), label(name, "heading"), label(text, wrap=True)):
+            view.setAttribute(Qt.WA_TransparentForMouseEvents)
+            view.setAlignment(Qt.AlignTop)
+            box.addWidget(view)
+        box.setStretch(2, 1)
 
 
 class Assistant(QWidget):
     """Cable, factory file, firmware: everything a new keyboard needs, in one place."""
+
+    HINT = ("Esc", "Tab", "Fn")  # what switches the keyboard to the cable
 
     def __init__(self, host):
         super().__init__(host)
         self.host = host
         self.settings = host.settings_page
         self.asked = 0
-        box = QVBoxLayout(self)
-        box.setContentsMargins(0, 5, 0, 0)
-        box.setSpacing(12)
-        box.addWidget(label("Настройка клавиатуры", "title"))
-        box.addWidget(label("Три шага, и заработают свои цвета и анимации.", wrap=True))
+        self.phase = 0.0
+        self.lit = 0.0      # how much of the board is alight, 0..1
+        self.stage = None   # 0..2: the current step, 3: everything is done
+        self.show_mix = None
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        column = QWidget()
+        column.setMaximumWidth(860)
+        outer.addStretch(1)
+        outer.addWidget(column, 100)
+        outer.addStretch(1)
+        box = QVBoxLayout(column)
+        box.setContentsMargins(0, 4, 0, 4)
+        box.setSpacing(6)
+        box.addStretch(1)
+        self.title = label("Настройка клавиатуры", "title")
+        self.lead = label("Три шага, и заработают свои цвета и анимации.", wrap=True)
+        for view in (self.title, self.lead):
+            view.setAlignment(Qt.AlignCenter)
+            box.addWidget(view)
+        self.board = Keyboard(["#000000"] * fx.N)
+        self.board.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.board.setMinimumHeight(120)
+        self.board.setMaximumHeight(350)
+        box.addWidget(self.board, 20)
+
+        self.steps = QFrame()
+        self.steps.setObjectName("card")
+        rows = QVBoxLayout(self.steps)
+        rows.setContentsMargins(0, 4, 0, 4)
+        rows.setSpacing(0)
         self.cable = Step(1, "Подключи клавиатуру кабелем")
         self.file = Step(2, "Выбери файл с сайта Wobkey")
         self.flash = Step(3, "Установи прошивку")
         for step in (self.cable, self.file, self.flash):
-            box.addWidget(step)
+            if step is not self.cable:
+                rule = QFrame()
+                rule.setObjectName("prefLine")
+                rule.setFixedHeight(1)
+                rows.addWidget(rule)
+            rows.addWidget(step)
+        box.addWidget(self.steps)
         line = QHBoxLayout()
         self.file.body.addLayout(line)
         self.sources = [
-            button(line, "Сайт Wobkey", lambda: QDesktopServices.openUrl(QUrl(update.SITE))),
-            button(line, "Выбрать файл…", self.pick, "tonal")]
+            button(line, "Выбрать файл…", self.pick, "primary"),
+            button(line, "Сайт Wobkey", lambda: QDesktopServices.openUrl(QUrl(update.SITE)))]
         line.addStretch()
-        self.risk = QCheckBox("Я устанавливаю прошивку на свой страх и риск")
-        self.risk.setFocusPolicy(Qt.NoFocus)
-        self.risk.toggled.connect(self.refresh)
-        self.flash.body.addWidget(self.risk)
         line = QHBoxLayout()
         self.flash.body.addLayout(line)
         self.install = button(line, "Установить", self.start, "primary")
+        self.risk = QCheckBox("Я устанавливаю прошивку на свой страх и риск")
+        self.risk.setFocusPolicy(Qt.NoFocus)
+        self.risk.toggled.connect(self.refresh)
+        line.addSpacing(8)
+        line.addWidget(self.risk)
         line.addStretch()
         self.progress = QProgressBar()
         self.flash.body.addWidget(self.progress)
         self.progress.hide()
         self.settings.progress.valueChanged.connect(self.progress.setValue)
+        # Outside the steps: a failed update may leave the first one as the current.
         self.told = label("", wrap=True)
         self.told.setTextFormat(Qt.PlainText)
+        self.told.setAlignment(Qt.AlignCenter)
         self.told.hide()
-        self.flash.body.addWidget(self.told)
+        box.addWidget(self.told)
         self.settings.told.connect(self.tell)
-        box.addStretch()
+
+        self.tiles = QWidget()
+        line = QHBoxLayout(self.tiles)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(12)
+        tiles = [Tile(*each, lambda n=n: host.switch(n)) for n, each in enumerate((
+            ("\ue945", "Анимации", "Готовые эффекты и свои слои"),
+            ("\ue790", "Раскраска", "Свой цвет для каждой клавиши"),
+            ("\ue765", "Клавиши", "Новые действия для клавиш и крутилки")))]
+        for tile in tiles:
+            line.addWidget(tile, 1)
+        self.begin = tiles[0]
+        box.addWidget(self.tiles)
         line = QHBoxLayout()
         line.addStretch()
         box.addLayout(line)
-        self.leave = button(line, "Пропустить", lambda: host.switch(0))
-        self.begin = button(line, "Начать", lambda: host.switch(0), "primary")
+        self.leave = button(line, "Пропустить", lambda: host.switch(0), "quiet")
+        line.addStretch()
+        box.addStretch(1)
         self.clock = QTimer(self, interval=500)
         self.clock.timeout.connect(self.tick)
+        self.player = QTimer(self, interval=33)
+        self.player.timeout.connect(self.play)
 
     def showEvent(self, event):
         super().showEvent(event)
         self.asked = 0
         self.refresh()
         self.clock.start()
+        self.player.start()
 
     def hideEvent(self, event):
         super().hideEvent(event)
         self.clock.stop()
+        self.player.stop()
         self.risk.setChecked(False)
-        self.told.hide()
+        self.tell("")
 
     def tick(self):
         # The usual check comes every 12 s: too slow for somebody plugging a cable.
@@ -410,33 +501,63 @@ class Assistant(QWidget):
 
     def tell(self, text):
         self.told.setText(text)
-        self.told.setVisible(bool(text))
+        self.told.setVisible(bool(text) and self.stage != 3)
+        self.host.ambient_from()
+
+    def play(self):
+        """The board above the steps: it lights up as they get done, then plays."""
+        self.phase += 0.033
+        if self.stage == 3:
+            if self.show_mix is None:
+                self.show_mix = mixes.Moving([layers.layer("aurora", 100, 0, **fx.defaults(fx.BY_ID["aurora"]))])
+            self.board.colors = self.show_mix.colors(0.033)
+        else:
+            goal = (self.stage + (self.progress.value() / 100 if self.host.updating else 0)) / 3
+            self.lit += (goal - self.lit) * 0.12
+            accent = QColor(self.host.roles["primary"])
+            glow = 0.55 + 0.45 * math.sin(self.phase * 3.6)
+            colors = []
+            for name, x, y, w, *_ in KEYS:
+                power = max(0.0, min(1.0, (self.lit * 18 - x - w / 2) / 1.6))
+                if self.stage == 0 and name in self.HINT:
+                    power = glow
+                colors.append(QColor.fromRgbF(*(v * power for v in accent.getRgbF()[:3])).name())
+            self.board.colors = colors
+        self.board.refresh()
 
     def refresh(self):
         now, busy = state(self.host), self.host.updating
         ready = now == "ready"
-        self.cable.show_state({
-            "absent": "Вставь кабель USB и выбери проводной режим: Fn + Tab → Esc.",
-            "wireless": "Клавиатура отвечает через донгл. Для прошивки вставь кабель и выбери Fn + Tab → Esc.",
-        }.get(now, "Клавиатура подключена"), now not in ("absent", "wireless"))
         try:
             found = bool(update.factory())
         except update.Missing:
             found = False
-        self.file.show_state("Прошивка уже установлена, файл не нужен" if ready else
-                             "Заводской образ найден" if found else FACTORY_TEXT, ready or found)
+        wired = now not in ("absent", "wireless")
+        stage = 2 if busy else 3 if ready else 0 if not wired else 2 if found else 1
+        self.cable.show_state({
+            "absent": "Вставь кабель USB и выбери проводной режим: Fn + Tab → Esc.",
+            "wireless": "Клавиатура отвечает через донгл. Для прошивки вставь кабель и выбери Fn + Tab → Esc.",
+        }.get(now, "Клавиатура подключена"), stage > 0, stage == 0)
+        self.file.show_state("Заводской образ найден" if found else FACTORY_TEXT, found, stage == 1)
         for b in self.sources:
-            b.setVisible(not ready and not found)
-            b.setEnabled(not busy)
-        self.flash.show_state("Прошивка Rainy Studio установлена" if ready else
-                              "Без неё свои цвета и анимации не работают. Не отключай кабель до конца установки.", ready)
-        self.risk.setVisible(not ready and not busy)
-        self.install.setVisible(not ready and not busy)
+            b.setVisible(stage == 1)
+        self.flash.show_state("Без неё свои цвета и анимации не работают. Не отключай кабель до конца установки.",
+                              False, stage == 2)
+        self.risk.setVisible(stage == 2 and not busy)
+        self.install.setVisible(stage == 2 and not busy)
         self.install.setEnabled(found and now in ("factory", "old") and self.risk.isChecked())
         self.progress.setVisible(busy)
-        self.leave.setVisible(not ready)
-        self.leave.setEnabled(not busy)
-        self.begin.setVisible(ready)
+        self.leave.setVisible(stage != 3 and not busy)
+        if stage != self.stage:
+            self.stage = stage
+            done = stage == 3
+            self.title.setText(tr("Клавиатура готова" if done else "Настройка клавиатуры"))
+            self.lead.setText(tr("Прошивка Rainy Studio установлена" if done else
+                                 "Три шага, и заработают свои цвета и анимации."))
+            self.steps.setVisible(not done)
+            self.tiles.setVisible(done)
+            self.told.setVisible(bool(self.told.text()) and not done)
+            self.host.ambient_from()
 
     def pick(self):
         self.settings.pick_factory()

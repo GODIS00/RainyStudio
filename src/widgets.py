@@ -325,8 +325,15 @@ class Keyboard(QWidget):
                     p.drawText(local.translated(0, -self.unit * 0.14), CENTER, label)
                     p.drawText(local.translated(0, self.unit * 0.16), CENTER, caption)
                 else:
-                    p.setFont(font(max(9, round(self.unit * (0.2 if len(label) > 3 else 0.27))), True))
-                    p.drawText(local, CENTER, label)
+                    size = max(9, round(self.unit * (0.2 if len(label) > 3 else 0.27)))
+                    while True:
+                        p.setFont(font(size, True))
+                        fits = p.fontMetrics().horizontalAdvance(label) <= rect.width() - 2
+                        if fits or size <= 7:
+                            break
+                        size -= 1
+                    if fits:  # on a tiny board no name is better than half a name
+                        p.drawText(local, CENTER, label)
             cache[key] = sprite
         return sprite
 

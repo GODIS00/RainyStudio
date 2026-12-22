@@ -610,6 +610,16 @@ def select_language(index):
     Tehdasohjelmisto: sisäiset tehosteet ja asettelu käytettävissä|Tehdasohjelmistossa ei ole esikatselua|V9 on asetuksissa
     Firmware di fabbrica: effetti integrati e layout disponibili|Il firmware di fabbrica non ha anteprima|V9 nelle impostazioni
     """)
+    group("""
+    Клавиатура готова|Готовые эффекты и свои слои|Свой цвет для каждой клавиши|Новые действия для клавиш и крутилки
+    Your keyboard is ready|Ready effects and your own layers|A color of its own for every key|New actions for the keys and the knob
+    Klawiatura jest gotowa|Gotowe efekty i własne warstwy|Osobny kolor dla każdego klawisza|Nowe działania klawiszy i pokrętła
+    Deine Tastatur ist bereit|Fertige Effekte und eigene Ebenen|Eine eigene Farbe für jede Taste|Neue Aktionen für Tasten und Drehregler
+    Votre clavier est prêt|Des effets prêts et vos calques|Une couleur pour chaque touche|De nouvelles actions pour les touches et la molette
+    Tu teclado está listo|Efectos listos y tus propias capas|Un color para cada tecla|Nuevas acciones para las teclas y la rueda
+    Näppäimistö on valmis|Valmiit tehosteet ja omat tasot|Oma väri joka näppäimelle|Uudet toiminnot näppäimille ja säätimelle
+    La tastiera è pronta|Effetti pronti e livelli tuoi|Un colore per ogni tasto|Nuove azioni per i tasti e la manopola
+    """)
 
 
 select_language(LANG)
