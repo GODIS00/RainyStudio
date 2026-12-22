@@ -1,13 +1,55 @@
 from copy import deepcopy
-from PySide6.QtCore import Qt, QSignalBlocker, QSize, QTimer
-from PySide6.QtWidgets import (QWidget,QHBoxLayout,QVBoxLayout,QListWidget,QListWidgetItem,
+from PySide6.QtCore import Qt, QPoint, QSignalBlocker, QSize, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QListWidget,QListWidgetItem,
                                QComboBox,QPushButton,QLabel,QInputDialog,QMenu,QMessageBox)
+import fx
 import layers
 import mix as onboard
 import protocol
 from languages import tr
 from profiles import GROUPS
 from widgets import SmoothSlider
+
+
+class LayerList(QListWidget):
+    """A row dragged up or down changes places with the others at once."""
+    carried = Signal(int,int)
+    dropped = Signal()
+    grip = None  # height at which a row was taken
+    moving = False
+
+    def mousePressEvent(self,event):
+        at = event.position().toPoint()
+        self.grip = at.y() if event.button()==Qt.LeftButton and self.itemAt(at) else None
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self,event):
+        # Not passed on: the list would select every row the pointer crosses.
+        if self.grip is None or not event.buttons() & Qt.LeftButton:
+            return
+        y = event.position().toPoint().y()
+        if not self.moving:
+            if abs(y-self.grip)<QApplication.startDragDistance():
+                return
+            row = self.row(self.itemAt(QPoint(5,self.grip)))
+            if row>=0 and row!=self.currentRow():
+                self.setCurrentRow(row)  # taken by its tick, which does not choose it
+            self.moving = True
+            self.viewport().setCursor(Qt.ClosedHandCursor)
+        last = self.visualItemRect(self.item(self.count()-1))
+        target = self.row(self.itemAt(QPoint(5,max(self.visualItemRect(self.item(0)).top()+1,min(last.bottom()-1,y)))))
+        if target>=0 and target!=self.currentRow():
+            self.carried.emit(self.currentRow(),target)
+
+    def mouseReleaseEvent(self,event):
+        moved, self.moving, self.grip = self.moving, False, None
+        if moved:
+            self.viewport().unsetCursor()
+            self.setState(QListWidget.NoState)
+            self.dropped.emit()
+        else:
+            super().mouseReleaseEvent(event)
 
 
 class LayerPanel(QWidget):
@@ -63,18 +105,17 @@ class LayerPanel(QWidget):
         self.count = QLabel()
         self.count.setObjectName("sub")
         line.addWidget(self.count)
-        self.list = QListWidget()
+        self.list = LayerList()
         self.list.setFocusPolicy(Qt.NoFocus)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.setStyleSheet("QListWidget::item {padding:5px 3px;}")
-        self.list.setDragDropMode(QListWidget.InternalMove)
-        self.list.setDefaultDropAction(Qt.MoveAction)
-        self.list.model().rowsMoved.connect(self.moved)
+        self.list.carried.connect(self.carry)
+        self.list.dropped.connect(self.changed)
         self.list.currentRowChanged.connect(self.choose)
         self.list.itemChanged.connect(self.visibility)
         box.addWidget(self.list,1)
         line = row()
-        self.plus = button(line,"+","Добавить слой",lambda:self.insert(False))
+        self.plus = button(line,"+","Добавить слой",self.add_menu)
         self.duplicate = button(line,"×2","Дублировать слой",lambda:self.insert(True))
         self.up = button(line,"↑","Выше",lambda:self.move(-1))
         self.down = button(line,"↓","Ниже",lambda:self.move(1))
@@ -140,6 +181,7 @@ class LayerPanel(QWidget):
     def put(self,items):
         """Layers that stay keep their object, so their animation runs on."""
         self.mark = deepcopy(items)
+        chosen = self.item
         spare = list(self.mix.items)
         out = [None]*len(items)
         for fits in (lambda a,b:a==b, lambda a,b:a["effect"]==b["effect"]):
@@ -151,20 +193,21 @@ class LayerPanel(QWidget):
                     old.update(deepcopy(item))
                     out[n] = old
         self.mix.items = [o if o is not None else deepcopy(i) for o,i in zip(out,items)]
-        self.index = min(self.index,len(items)-1)
+        self.index = next((n for n,o in enumerate(self.mix.items) if o is chosen),min(self.index,len(items)-1))
         self.changed()
 
     def arrows(self):
         self.back.setEnabled(bool(self.past) or self.mix.items!=self.mark)
         self.forward.setEnabled(bool(self.future))
 
-    def moved(self,*where):
-        """A layer was dragged to another place in the list."""
-        order = [self.list.item(r).data(Qt.UserRole) for r in range(self.list.count())]
+    def carry(self,start,end):
+        """A layer is being dragged: it is in its new place at once, also on the keyboard."""
         items = self.mix.items
-        self.mix.items = [items[n] for n in order]
-        self.index = max(0,self.list.currentRow())
-        QTimer.singleShot(0,self.changed)  # not while the list is still moving it
+        items.insert(end,items.pop(start))
+        self.index = end
+        with QSignalBlocker(self.list):
+            self.list.insertItem(end,self.list.takeItem(start))
+            self.list.setCurrentRow(end)
 
     def retranslate(self):
         self.effect.setToolTip(tr("Эффект"))
@@ -182,22 +225,35 @@ class LayerPanel(QWidget):
     def rebuild(self):
         with QSignalBlocker(self.list):
             self.list.clear()
-            for n,item in enumerate(self.mix.items):
+            for item in self.mix.items:
                 title = tr(layers.CATALOG[item["effect"]].name)
                 row = QListWidgetItem(title)
                 row.setSizeHint(QSize(150,30))
                 row.setToolTip(title+"\n"+tr("Перетащи слой, чтобы поменять порядок"))
-                row.setData(Qt.UserRole,n)
-                row.setFlags(row.flags() & ~Qt.ItemIsDropEnabled)
                 row.setCheckState(Qt.Checked if item["enabled"] else Qt.Unchecked)
                 self.list.addItem(row)
             self.list.setCurrentRow(self.index)
         self.sync()
 
+    def dim(self):
+        """A layer that shows nothing is grey, and says why."""
+        with QSignalBlocker(self.list):
+            for n,item in enumerate(self.mix.items):
+                row = self.list.item(n)
+                if row is None:
+                    return
+                seen = item["enabled"] and item["opacity"] and item["keys"]
+                row.setData(Qt.ForegroundRole,None if seen else QColor("#7d808e"))
+                title = tr(layers.CATALOG[item["effect"]].name)
+                row.setText(title if item["keys"] else title+" · 0")
+                row.setToolTip(title+"\n"+tr("Перетащи слой, чтобы поменять порядок" if item["keys"]
+                                             else "Слой не виден: выбери ему клавиши"))
+
     def sync(self):
         n = len(self.mix.items)
         self.count.setText(f"{n} / {layers.LIMIT}")
         self.arrows()
+        self.dim()
         self.up.setEnabled(self.index>0)
         self.down.setEnabled(self.index<n-1)
         self.remove.setEnabled(n>1)
@@ -220,20 +276,38 @@ class LayerPanel(QWidget):
         self.zone.setToolTip(tr("Клик по клавише меняет выделение"))
 
     def select_zone(self, i):
-        self.item["keys"] = sorted(GROUPS.get(self.zone.itemData(i),set()))
+        # "Own keys" has nothing to choose: they are clicked on the board.
+        self.set_keys(GROUPS.get(self.zone.itemData(i),self.item["keys"]))
+
+    def set_keys(self, keys):
+        self.item["keys"] = sorted(keys)
         self.update_zone()
+        self.dim()
         self.owner.save_timer.start()
 
+    adding = None  # what the held button does to further keys: True adds, False removes
+
     def key(self, k):
+        """The first click on a full board starts a zone of its own, and giving
+        up its last key fills the board again. A layer is never left without keys."""
         keys = set(self.item["keys"])
         if len(keys)==81:
             keys.clear()
-        self.item["keys"] = sorted(keys ^ {k})
-        self.update_zone()
-        self.owner.save_timer.start()
+        self.adding = k not in keys
+        keys ^= {k}
+        if not keys:
+            self.adding, keys = None, GROUPS["Все"]
+        self.set_keys(keys)
+
+    def sweep(self, k):
+        keys = set(self.item["keys"])
+        if self.adding is None or (k in keys)==self.adding or (not self.adding and keys=={k}):
+            return
+        self.set_keys(keys ^ {k})
 
     def visibility(self, row):
         self.mix.items[self.list.row(row)]["enabled"] = row.checkState()==Qt.Checked
+        self.dim()
         self.owner.refresh()
         self.owner.save_timer.start()
 
@@ -250,6 +324,7 @@ class LayerPanel(QWidget):
 
     def set_opacity(self,v):
         self.change("opacity",v)
+        self.dim()
         self.pct.setText(f"{v}%")
 
     def changed(self):
@@ -265,9 +340,20 @@ class LayerPanel(QWidget):
             self.item.update(effect=key,params={})
             self.changed()
 
-    def insert(self,duplicate):
+    def add_menu(self):
+        """Which effect the new layer gets."""
+        menu = QMenu(self)
+        menu.addAction(tr("Сплошной цвет"),lambda: self.insert(False,"solid"))
+        for group in fx.GROUPS:
+            part = menu.addMenu(tr(group))
+            for effect in fx.EFFECTS:
+                if effect.group==group:
+                    part.addAction(tr(effect.name),lambda checked=False,key=effect.id:self.insert(False,key))
+        menu.exec(self.plus.mapToGlobal(self.plus.rect().topLeft()))
+
+    def insert(self,duplicate,effect="stars"):
         if len(self.mix.items)<layers.LIMIT:
-            item = deepcopy(self.item) if duplicate else layers.layer("stars",75)
+            item = deepcopy(self.item) if duplicate else layers.layer(effect,75)
             self.mix.items.insert(self.index,item)
             self.changed()
 

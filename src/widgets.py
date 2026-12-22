@@ -587,6 +587,11 @@ class SmoothSlider(QSlider):
         anim.start()
 
     def _follow(self, value):
+        if not self.isVisible():
+            # Being built: it appears where it belongs instead of travelling there.
+            self.glide.stop()
+            self.shown = float(value)
+            return
         # Dragging: a short glide keeps the knob soft but close to the pointer.
         self._animate(self.glide, self.shown, value, 70 if self.dragging else 220)
 

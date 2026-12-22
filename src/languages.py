@@ -428,14 +428,14 @@ def select_language(index):
     """)
 
     group("""
-    Конструктор|К списку эффектов|Сплошной цвет|Обычный|Сложение|Экран|Светлее|Умножение|Сохранить микс|Мои миксы|Добавить слой|Дублировать слой|Выше|Ниже|Удалить слой|Наложение|Непрозрачность|Свои клавиши|Клик по клавише меняет выделение|Верхний слой рисуется последним. Нажимай клавиши на схеме для выбора зоны.|До 32 миксов, до 40 символов|Нет сохранённых миксов
-    Layer studio|Back to effects|Solid color|Normal|Add|Screen|Lighten|Multiply|Save mix|My mixes|Add layer|Duplicate layer|Move up|Move down|Delete layer|Blend mode|Opacity|Custom keys|Click a key to toggle selection|The top layer is drawn last. Click keys in the preview to select a zone.|Up to 32 mixes, 40 characters each|No saved mixes
-    Kreator|Lista efektów|Jednolity kolor|Normalny|Dodawanie|Ekran|Jaśniej|Mnożenie|Zapisz miks|Moje miksy|Dodaj warstwę|Powiel warstwę|W górę|W dół|Usuń warstwę|Mieszanie|Krycie|Własne klawisze|Kliknij klawisz, aby zmienić zaznaczenie|Górna warstwa jest rysowana na końcu. Kliknij klawisze, aby wybrać strefę.|Do 32 miksów po 40 znaków|Brak zapisanych miksów
-    Ebeneneditor|Zur Effektliste|Einfarbig|Normal|Addieren|Negativ multiplizieren|Aufhellen|Multiplizieren|Mix speichern|Meine Mixe|Ebene hinzufügen|Ebene duplizieren|Nach oben|Nach unten|Ebene löschen|Mischmodus|Deckkraft|Eigene Tasten|Taste zum Auswählen anklicken|Die oberste Ebene wird zuletzt gezeichnet. Tasten in der Vorschau anklicken, um den Bereich festzulegen.|Bis zu 32 Mixe mit je 40 Zeichen|Keine Mixe gespeichert
-    Créateur|Liste des effets|Couleur unie|Normal|Addition|Écran|Éclaircir|Produit|Enregistrer le mix|Mes mix|Ajouter un calque|Dupliquer le calque|Monter|Descendre|Supprimer le calque|Fusion|Opacité|Touches libres|Cliquer pour sélectionner une touche|Le calque du haut est dessiné en dernier. Cliquez sur les touches pour définir la zone.|32 mix de 40 caractères maximum|Aucun mix enregistré
-    Editor de capas|Volver a efectos|Color sólido|Normal|Sumar|Trama|Aclarar|Multiplicar|Guardar mezcla|Mis mezclas|Añadir capa|Duplicar capa|Subir|Bajar|Eliminar capa|Fusión|Opacidad|Teclas propias|Haz clic para seleccionar una tecla|La capa superior se dibuja al final. Elige la zona pulsando las teclas en la vista previa.|Hasta 32 mezclas de 40 caracteres|No hay mezclas guardadas
-    Tasomuokkain|Tehosteluettelo|Yhtenäinen väri|Normaali|Lisäävä|Rasteri|Vaalenna|Kerro|Tallenna yhdistelmä|Yhdistelmät|Lisää taso|Monista taso|Ylös|Alas|Poista taso|Sekoitus|Peittävyys|Omat näppäimet|Valitse näppäin napsauttamalla|Ylin taso piirretään viimeisenä. Valitse alue napsauttamalla esikatselun näppäimiä.|Enintään 32 yhdistelmää ja 40 merkkiä|Ei tallennettuja yhdistelmiä
-    Editor livelli|Elenco effetti|Colore uniforme|Normale|Somma|Scolora|Schiarisci|Moltiplica|Salva mix|I miei mix|Aggiungi livello|Duplica livello|Sposta su|Sposta giù|Elimina livello|Fusione|Opacità|Tasti scelti|Fai clic per selezionare un tasto|Il livello superiore viene disegnato per ultimo. Seleziona i tasti nell’anteprima per definire la zona.|Fino a 32 mix di 40 caratteri|Nessun mix salvato
+    Конструктор|К списку эффектов|Сплошной цвет|Обычный|Сложение|Экран|Светлее|Умножение|Сохранить микс|Мои миксы|Добавить слой|Дублировать слой|Выше|Ниже|Удалить слой|Наложение|Непрозрачность|Свои клавиши|Клик по клавише меняет выделение|Клавиши слоя выбирай на схеме: щёлкай или веди мышью. Верхний слой рисуется поверх остальных.|До 32 миксов, до 40 символов|Нет сохранённых миксов
+    Layer studio|Back to effects|Solid color|Normal|Add|Screen|Lighten|Multiply|Save mix|My mixes|Add layer|Duplicate layer|Move up|Move down|Delete layer|Blend mode|Opacity|Custom keys|Click a key to toggle selection|Pick the layer’s keys on the board: click or drag across them. The top layer is drawn over the others.|Up to 32 mixes, 40 characters each|No saved mixes
+    Kreator|Lista efektów|Jednolity kolor|Normalny|Dodawanie|Ekran|Jaśniej|Mnożenie|Zapisz miks|Moje miksy|Dodaj warstwę|Powiel warstwę|W górę|W dół|Usuń warstwę|Mieszanie|Krycie|Własne klawisze|Kliknij klawisz, aby zmienić zaznaczenie|Klawisze warstwy wybierz na schemacie: klikaj lub przeciągaj. Górna warstwa jest rysowana nad pozostałymi.|Do 32 miksów po 40 znaków|Brak zapisanych miksów
+    Ebeneneditor|Zur Effektliste|Einfarbig|Normal|Addieren|Negativ multiplizieren|Aufhellen|Multiplizieren|Mix speichern|Meine Mixe|Ebene hinzufügen|Ebene duplizieren|Nach oben|Nach unten|Ebene löschen|Mischmodus|Deckkraft|Eigene Tasten|Taste zum Auswählen anklicken|Tasten der Ebene im Schema wählen: klicken oder darüberziehen. Die oberste Ebene liegt über den anderen.|Bis zu 32 Mixe mit je 40 Zeichen|Keine Mixe gespeichert
+    Créateur|Liste des effets|Couleur unie|Normal|Addition|Écran|Éclaircir|Produit|Enregistrer le mix|Mes mix|Ajouter un calque|Dupliquer le calque|Monter|Descendre|Supprimer le calque|Fusion|Opacité|Touches libres|Cliquer pour sélectionner une touche|Choisissez les touches du calque sur le schéma : cliquez ou glissez. Le calque du haut couvre les autres.|32 mix de 40 caractères maximum|Aucun mix enregistré
+    Editor de capas|Volver a efectos|Color sólido|Normal|Sumar|Trama|Aclarar|Multiplicar|Guardar mezcla|Mis mezclas|Añadir capa|Duplicar capa|Subir|Bajar|Eliminar capa|Fusión|Opacidad|Teclas propias|Haz clic para seleccionar una tecla|Elige las teclas de la capa en el esquema: clic o arrastrar. La capa superior se dibuja sobre las demás.|Hasta 32 mezclas de 40 caracteres|No hay mezclas guardadas
+    Tasomuokkain|Tehosteluettelo|Yhtenäinen väri|Normaali|Lisäävä|Rasteri|Vaalenna|Kerro|Tallenna yhdistelmä|Yhdistelmät|Lisää taso|Monista taso|Ylös|Alas|Poista taso|Sekoitus|Peittävyys|Omat näppäimet|Valitse näppäin napsauttamalla|Valitse tason näppäimet kaaviosta: napsauta tai vedä. Ylin taso piirretään muiden päälle.|Enintään 32 yhdistelmää ja 40 merkkiä|Ei tallennettuja yhdistelmiä
+    Editor livelli|Elenco effetti|Colore uniforme|Normale|Somma|Scolora|Schiarisci|Moltiplica|Salva mix|I miei mix|Aggiungi livello|Duplica livello|Sposta su|Sposta giù|Elimina livello|Fusione|Opacità|Tasti scelti|Fai clic per selezionare un tasto|Scegli i tasti del livello sullo schema: clic o trascina. Il livello in alto copre gli altri.|Fino a 32 mix di 40 caratteri|Nessun mix salvato
     """)
 
     group("""
@@ -589,6 +589,16 @@ def select_language(index):
     Esto no es un perfil de Rainy Studio|El perfil se creó con una versión más nueva de la app|Elige otra carpeta y un archivo .rainy|No se pudo leer la distribución. Conecta el teclado e inténtalo de nuevo.
     Tämä ei ole Rainy Studio -profiili|Profiili on tehty sovelluksen uudemmalla versiolla|Valitse toinen kansio ja .rainy-tiedosto|Asettelua ei voitu lukea. Yhdistä näppäimistö ja yritä uudelleen.
     Questo non è un profilo Rainy Studio|Il profilo è stato creato con una versione più recente dell’app|Scegli un’altra cartella e un file .rainy|Impossibile leggere il layout. Collega la tastiera e riprova.
+    """)
+    group("""
+    Слой не виден: выбери ему клавиши
+    The layer is invisible: choose keys for it
+    Warstwa jest niewidoczna: wybierz jej klawisze
+    Ebene unsichtbar: Tasten für sie wählen
+    Calque invisible : choisissez ses touches
+    Capa invisible: elige sus teclas
+    Taso ei näy: valitse sille näppäimet
+    Livello invisibile: scegli i suoi tasti
     """)
 
 

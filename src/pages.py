@@ -223,13 +223,19 @@ def horizontal(layout):
 
 
 class Preview(Keyboard):
+    dragged = None  # called for every further key while the button is held
+    last_key = None
+
     def mousePressEvent(self, e):
-        i = self.hit(e.position())
+        i = self.last_key = self.hit(e.position())
         if i is not None and hasattr(self, "clicked"):
             self.clicked(i)
 
     def mouseMoveEvent(self, e):
         self.hover = self.hit(e.position())
+        if self.dragged and e.buttons() & Qt.LeftButton and self.hover not in (None, self.last_key):
+            self.last_key = self.hover
+            self.dragged(self.hover)
         self.update()
 
 
@@ -531,6 +537,7 @@ class Effects(QWidget):
             self.builder.style().unpolish(self.builder)
             self.builder.style().polish(self.builder)
         self.board.clicked = self.layers.key if enabled else lambda k: None
+        self.board.dragged = self.layers.sweep if enabled else None
         self.board.setCursor(Qt.PointingHandCursor if enabled else Qt.ArrowCursor)
 
     def row_changed(self, row):
@@ -575,10 +582,13 @@ class Effects(QWidget):
     def refresh(self):
         kind = self.pc_kind()
         item = self.list.currentItem()
-        self.title.setText(item.text() if item else "")
+        editing = kind == -1 and not self.layers.isHidden()
+        self.title.setText((item.text() if item else "") + (
+            "  ·  " + tr(layers.CATALOG[self.layers.item["effect"]].name) if editing else ""))
         off = self.mode() == 0
-        self.custom.setVisible(kind is not None)
-        self.reset_button.setVisible(kind is not None)
+        # Next to the list of effects the settings of some layer would say nothing.
+        self.custom.setVisible(editing or kind not in (None, -1))
+        self.reset_button.setVisible(editing or kind not in (None, -1))
         self.brightness_box.setDirection(QBoxLayout.LeftToRight if kind is not None else QBoxLayout.TopToBottom)
         if kind is not None and getattr(self, "shown_kind", None) != kind:
             self.show_cfg()
@@ -605,7 +615,7 @@ class Effects(QWidget):
                     effect = fx.BY_ID["strobe"]
                     self.desc.setText(tr(effect.id) if languages.LANG else effect.desc)
                 else:
-                    self.desc.setText("" if self.layers.isHidden() else tr("Верхний слой рисуется последним. Нажимай клавиши на схеме для выбора зоны."))
+                    self.desc.setText("" if self.layers.isHidden() else tr("Клавиши слоя выбирай на схеме: щёлкай или веди мышью. Верхний слой рисуется поверх остальных."))
             else:
                 self.desc.setText((tr(effect.id) if languages.LANG else effect.desc) + extra)
         self.source.setToolTip(
@@ -853,8 +863,9 @@ class Effects(QWidget):
             from PySide6.QtWidgets import QCheckBox
 
             v = self.values(effect)
-            if effect.palette:
-                lay.addWidget(self.palette_row(v["stops"]))
+            self.palette = self.palette_row(v["stops"]) if effect.palette else None
+            if self.palette is not None:
+                lay.addWidget(self.palette)
             for prm in effect.params:
                 if prm.kind != "choice":
                     continue
@@ -978,8 +989,14 @@ class Effects(QWidget):
         return list(self.values(effect)["stops"]) if effect is not None and effect.palette else None
 
     def set_stops(self, stops):
+        """Only the row of colours is built anew, the sliders below stay as they are."""
         self.set_value("stops", stops)
-        self.show_cfg()
+        old, self.palette = self.palette, self.palette_row(stops)
+        no_key_focus(self.palette)
+        self.settings.layout().replaceWidget(old, self.palette)
+        old.hide()
+        old.deleteLater()
+        localize(self.palette)
 
     def reset_effect(self):
         effect = self.current_effect()

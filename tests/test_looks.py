@@ -6,7 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog
 
 import languages
@@ -135,6 +135,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(p.mix.items[0]["opacity"], 40)
         self.assertFalse(p.forward.isEnabled())
         w.undo()
+        p.list.setCurrentRow(0)
         p.delete()
         w.redo()  # another change was made: nothing to repeat
         self.assertEqual(self.names(), start)
@@ -145,18 +146,115 @@ class WindowTests(unittest.TestCase):
         w.undo()
         self.assertEqual(w.current(), before)
 
+    def mouse(self, widget, kind, at):
+        from PySide6.QtCore import QEvent, QPointF
+        from PySide6.QtGui import QMouseEvent
+        kind = {"press": QEvent.MouseButtonPress, "move": QEvent.MouseMove, "release": QEvent.MouseButtonRelease}[kind]
+        held = Qt.NoButton if kind == QEvent.MouseButtonRelease else Qt.LeftButton
+        button = Qt.NoButton if kind == QEvent.MouseMove else Qt.LeftButton
+        at = QPointF(at)
+        QApplication.sendEvent(widget, QMouseEvent(kind, at, widget.mapToGlobal(at), button, held, Qt.NoModifier))
+
     def test_drag(self):
         p = self.panel
+        self.w.show()
         self.w.effects.builder.click()
-        start = self.names()
-        p.list.setCurrentRow(0)
-        self.assertTrue(p.list.model().moveRow(QModelIndex(), 0, QModelIndex(), 3))
         self.app.processEvents()
-        self.assertEqual(self.names(), start[1:] + start[:1])
-        self.assertEqual(p.item["effect"], start[0])
+        start = self.names()
+        view = p.list.viewport()
+
+        def centre(n):
+            return p.list.visualItemRect(p.list.item(n)).center()
+
+        def drag(first, last):
+            a, b = centre(first), centre(last)
+            self.mouse(view, "press", a)
+            step = 3 if b.y() > a.y() else -3
+            for y in range(a.y(), b.y() + step * 30, step):
+                at = type(a)(a.x(), y)
+                self.mouse(view, "move", at)
+            return at
+
+        at = drag(0, 2)
+        self.assertEqual(self.names(), start[1:] + start[:1])  # in place before it is let go
+        self.assertEqual([p.list.item(n).text() for n in range(3)],
+                         [languages.tr(layers.CATALOG[e].name) for e in self.names()])
+        self.mouse(view, "release", at)
+        self.assertEqual((p.index, p.list.currentRow(), p.item["effect"]), (2, 2, start[0]))
         p.note()
         p.undo()
         self.assertEqual(self.names(), start)
+        self.assertEqual(p.item["effect"], start[0])  # the same layer stays chosen
+        self.mouse(view, "release", drag(2, 0))
+        self.assertEqual(self.names(), start[2:] + start[:2])
+        self.assertTrue(all(i["enabled"] for i in p.mix.items))
+        # A click chooses, a click on the tick switches off.
+        for at in (centre(1), type(at)(centre(2).x() * 0 + 12, centre(2).y())):
+            self.mouse(view, "press", at)
+            self.mouse(view, "release", at)
+        self.assertEqual([i["enabled"] for i in p.mix.items], [True, True, False])
+        self.assertEqual(self.names(), start[2:] + start[:2])
+
+    def test_a_layer_always_has_keys(self):
+        p, w = self.panel, self.w
+        w.show()
+        w.effects.builder.click()
+        self.app.processEvents()
+        board = w.effects.board
+
+        def sweep(*keys):
+            points = [board.boxes[k].center() for k in keys]
+            self.mouse(board, "press", points[0])
+            for at in points:
+                self.mouse(board, "move", at)
+            self.mouse(board, "release", points[-1])
+            return p.item["keys"]
+
+        self.assertEqual(sweep(20, 21, 22, 21), [20, 21, 22])
+        self.assertEqual(sweep(30), [20, 21, 22, 30])
+        self.assertEqual(sweep(21, 22, 23), [20, 30])
+        p.zone.activated.emit(p.zone.findData("Свои клавиши"))
+        self.assertEqual(p.item["keys"], [20, 30])
+        self.assertEqual(sweep(30, 20), [20])  # a sweep never takes the last one
+        self.assertEqual(sweep(20, 21), list(range(81)))  # a click does, and fills the board
+        self.assertEqual(p.zone.currentText(), "Все")
+        # An older mix may still hold an empty layer: it is marked and can be mended.
+        p.show_items([layers.layer("cross", keys=[]), layers.layer("aurora", 90, 0)])
+        self.assertIn("· 0", p.list.item(0).text())
+        self.assertIn("не виден", p.list.item(0).toolTip())
+        sweep(5)
+        self.assertNotIn("· 0", p.list.item(0).text())
+
+    def test_the_card_belongs_to_what_is_shown(self):
+        e = self.w.effects
+        self.w.show()
+        e.builder.click()
+        self.assertTrue(e.custom.isVisible())
+        self.assertIn(languages.tr(layers.CATALOG[self.panel.item["effect"]].name), e.title.text())
+        e.builder.click()  # back to the list, the mix stays chosen
+        self.assertFalse(e.custom.isVisible() or e.reset_button.isVisible())
+        self.assertEqual(e.title.text(), "Конструктор")
+        self.assertTrue(e.apply.isVisible())
+        e.select_mode(("pc", 0))
+        self.assertTrue(e.custom.isVisible())
+        self.panel.insert(False, "solid")
+        self.assertEqual(self.names()[0], "solid")
+
+    def test_sliders_do_not_travel_when_built(self):
+        from widgets import SmoothSlider
+        e = self.w.effects
+        self.w.show()
+        e.select_mode(("pc", next(k for k, x in enumerate(fx.EFFECTS) if x.id == "stars")))
+        self.app.processEvents()
+
+        def sliders():
+            return e.settings.findChildren(SmoothSlider)
+
+        self.assertTrue(all(s.shown == s.value() and s.glide.state() == s.glide.State.Stopped for s in sliders()))
+        before = sliders()
+        e.set_stops(e.stops()[::-1])
+        self.assertEqual([id(s) for s in before], [id(s) for s in sliders()])  # not even built anew
+        self.assertEqual(len(e.stops()), 3)
 
     def test_drag_a_colour(self):
         from PySide6.QtCore import QEvent, QPointF
@@ -175,7 +273,7 @@ class WindowTests(unittest.TestCase):
             QApplication.sendEvent(dot, QMouseEvent(kind, at, dot.mapToGlobal(at), button, held, Qt.NoModifier))
 
         def dots():
-            return next(d for d in e.settings.findChildren(ColorStop)).dots
+            return e.palette.findChild(ColorStop).dots
 
         with patch.object(e, "edit_color") as clicked:
             first, second, third = dots()
