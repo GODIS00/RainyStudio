@@ -161,6 +161,7 @@ class WindowTests(unittest.TestCase):
     def test_window(self):
         from slots import Slots
         panel = self.w.effects.layers
+        panel.show_items(layers.demo())
         window = self.w.slots = Slots(panel)
         self.assertFalse(window.keys.isEnabled())
         blob = mix.pack([layers.layer("stars", 60, 1), layers.layer("aurora", 90, 0)])

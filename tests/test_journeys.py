@@ -193,15 +193,13 @@ class Journey(unittest.TestCase):
         w.send()
         self.until(lambda: "нужна прошивка" in w.status.text())
         w.switch(0)
-        w.effects.select_mode(("pc", 3))
-        w.effects.send()
-        self.until(lambda: "нужна прошивка" in w.status.text() and not w.effects.streaming)
+        self.assertTrue(w.effects.locked)
         # The firmware is installed: everything else wakes up without a restart.
         self.desk.ports[protocol.USB] = Ours()
         w.probe(True)
         self.until(lambda: w.online)
         self.assertEqual(protocol.LINK.streamer.version, 9)
-        self.assertFalse(protocol.LINK.stock)
+        self.assertFalse(protocol.LINK.stock or w.effects.locked)
 
     def test_the_effect_follows_the_keyboard(self):
         keyboard = self.desk.ports[protocol.USB] = Ours()

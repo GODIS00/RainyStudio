@@ -241,6 +241,8 @@ class Keyboard(QWidget):
     def layout_keys(self):
         overlay = getattr(self, "overlay", None)
         # Keys never hide under a floating panel: leave room for all of it.
+        if overlay is not None:
+            overlay.layout().activate()  # its rows may have changed just now
         inset = overlay.sizeHint().height() + 8 if overlay is not None else 0
         # The case and some air around it, or its shadow would end in a hard line.
         # Above a floating panel the shadow has the panel's room to fade in.
@@ -605,8 +607,13 @@ class SmoothSlider(QSlider):
         self.grow.valueChanged.connect(self._scaled)
         self.hover_anim = QVariantAnimation(self, duration=160)
         self.hover_anim.valueChanged.connect(self._hover)
-        self.valueChanged.connect(self._follow)
         self.dragging = False
+
+    def sliderChange(self, change):
+        # Not the signal: values are also set while signals are blocked.
+        if change == QSlider.SliderChange.SliderValueChange:
+            self._follow(self.value())
+        super().sliderChange(change)
 
     # -- animation hooks -----------------------------------------------------
     def _shown(self, value):

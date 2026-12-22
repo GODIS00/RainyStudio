@@ -277,6 +277,7 @@ class InterfaceTests(unittest.TestCase):
 
     def test_layers(self):
         import json
+        import layers
         with patch.object(studio.Connection, "submit") as submit, patch.object(
             studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
         ):
@@ -286,6 +287,7 @@ class InterfaceTests(unittest.TestCase):
                 e.builder.click()
                 panel = e.layers
                 self.assertEqual(e.pc_kind(), -1)
+                panel.show_items(layers.demo())
                 panel.insert(True)
                 e.set_stops(["#aabbcc"])
                 self.assertNotEqual(panel.item["params"], panel.mix.items[1]["params"])
@@ -321,6 +323,99 @@ class InterfaceTests(unittest.TestCase):
                 e.stop()
             finally:
                 w.close()
+
+    def test_empty_constructor(self):
+        import json
+        import layers
+        with patch.object(studio.Connection, "submit") as submit, patch.object(
+            studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
+        ):
+            w = studio.Studio()
+            w.setAttribute(Qt.WA_DontShowOnScreen)
+            w.show()
+            self.addCleanup(w.close)
+            e, panel = w.effects, w.effects.layers
+            e.builder.click()
+            self.assertEqual(panel.mix.items, [])
+            e.tick()
+            self.assertIn("Слоёв пока нет", e.board.note)
+            self.assertEqual(e.board.overlay.height(), e.board.overlay.sizeHint().height())
+            self.assertTrue(panel.examples.isVisible())
+            self.assertFalse(panel.effect.isVisible() or e.custom.isVisible() or e.apply.isEnabled())
+            # Nothing to act on, and nothing breaks.
+            panel.key(3), panel.sweep(4), panel.delete(), panel.save(), e.reset_effect(), w.undo(), w.redo()
+            w.change_language(1), w.change_language(0)
+            submit.reset_mock()
+            e.send()
+            self.assertFalse(e.streaming)
+            submit.assert_not_called()
+            panel.insert(False, "aurora")
+            panel.note()
+            self.assertEqual(panel.item["opacity"], 100)
+            self.assertTrue(e.apply.isEnabled() and e.custom.isVisible() and panel.effect.isVisible())
+            self.assertEqual(panel.opacity.shown, 100)
+            e.tick()
+            self.assertEqual(e.board.note, "")
+            e.send()
+            panel.delete()
+            panel.note()
+            self.assertEqual(panel.mix.items, [])
+            e.tick()
+            self.assertTrue(e.apply.isEnabled())  # it can be stopped
+            e.send()
+            w.undo()
+            self.assertEqual([i["effect"] for i in panel.mix.items], ["aurora"])
+            # The three layers of the old versions go, the user's own stay.
+            old = json.loads(json.dumps(dict(stack=layers.demo())))
+            e.set_cfg(old)
+            self.assertEqual(panel.mix.items, [])
+            e.set_cfg({**old, "blank": True})
+            self.assertEqual(len(panel.mix.items), 3)
+            e.set_cfg(json.loads(json.dumps(e.export_cfg())))
+            self.assertEqual(len(panel.mix.items), 3)
+
+    def test_locked_without_firmware(self):
+        import ready
+        with patch.object(studio.Connection, "submit") as submit, patch.object(
+            studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
+        ), patch.object(protocol.LINK.streamer, "version", 0):
+            w = studio.Studio()
+            w.setAttribute(Qt.WA_DontShowOnScreen)
+            w.show()
+            self.addCleanup(w.close)
+            e = w.effects
+            row = e.list.item(e.rows["pc", 3])
+            self.assertTrue(row.flags() & Qt.ItemIsEnabled)  # no keyboard yet: look around
+            e.select_mode(("pc", 3))
+            e.send()
+            w.received("probe", None, ("USB", None, False), None)
+            self.assertTrue(e.locked)
+            self.assertFalse(e.streaming)
+            self.assertIsNone(e.pc_kind())
+            self.assertFalse(row.flags() & Qt.ItemIsEnabled or e.builder.isEnabled())
+            self.assertTrue(e.list.item(e.rows[3]).flags() & Qt.ItemIsEnabled)
+            self.assertFalse(e.push.isActive())  # nothing was changed on the keyboard
+            submit.reset_mock()
+            mix = next(iter(ready.MIXES.values()))
+            w.play_mix(mix), w.open_mix(mix), w.resume()
+            self.assertFalse(e.streaming)
+            self.assertIsNone(e.pc_kind())
+            self.assertLessEqual({c.args[0] for c in submit.call_args_list}, {"settings"})
+            w.change_language(1)
+            self.assertEqual(row.toolTip(), studio.tr("Нужна прошивка Rainy Studio"))
+            w.change_language(0)
+            e.get.click()
+            self.assertEqual(w.pages.currentIndex(), 5)
+            # A lost cable changes nothing, our firmware opens everything and goes on.
+            w.received("probe", None, None, "gone")
+            self.assertTrue(e.locked)
+            w.received("probe", None, ("USB", False, False), None)
+            self.assertFalse(e.locked or e.get.isVisible())
+            self.assertTrue(row.flags() & Qt.ItemIsEnabled and e.builder.isEnabled())
+            QApplication.processEvents()
+            self.assertTrue(e.streaming)
+            self.assertEqual(e.pc_kind(), 3)
+            e.stop()
 
     def test_keyboard_draws(self):
         import fx
@@ -556,7 +651,7 @@ class InterfaceTests(unittest.TestCase):
         a["enabled"] = False
         self.assertEqual(list(render()[:3]), [0,0,255])
         a["keys"] = [81]
-        self.assertEqual(layers.checked([a]), layers.initial())
+        self.assertEqual(layers.checked([a]), [])
         for effect in layers.OPTIONS:
             stack.items = [layers.layer(effect.id, blend=i) for i in range(len(layers.MODES))]
             self.assertEqual(len(render()), 243)

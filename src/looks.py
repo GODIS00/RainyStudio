@@ -132,7 +132,7 @@ def save(host):
     stack = host.effects.layers.mix.items
     dlg = Parts(host, "Что сохранить в файл?", tr("Мой профиль"), [
         ("colors", tr("Раскраска"), True, ""),
-        ("mix", tr("Микс") + ": " + effects(stack), True, ""),
+        *([("mix", tr("Микс") + ": " + effects(stack), True, "")] if stack else []),
         ("layout", tr("Раскладка клавиш"), False, tr("Программа прочитает её из клавиатуры")),
     ], "Экспорт")
     if dlg.exec() != QDialog.Accepted:

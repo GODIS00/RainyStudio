@@ -316,6 +316,7 @@ class Effects(QWidget):
         super().__init__()
         self.host = host
         self.streaming = False
+        self.locked = False  # factory firmware: only its own effects
         self.steered = None  # what the keyboard draws now: (mix, brightness)
         self.steered_at = 0.0
         self.dirty = False
@@ -386,6 +387,10 @@ class Effects(QWidget):
                 if effect.group == group:
                     entry(effect.name, ("pc", k))
         nav.addWidget(self.list)
+        self.get = btn("Установить прошивку", lambda: host.switch(5), True)
+        self.get.setStyleSheet("padding:7px 8px;")
+        self.get.hide()
+        nav.addWidget(self.get)
         grid.addWidget(rail)
         area = QVBoxLayout()
         area.setSpacing(5)
@@ -497,6 +502,35 @@ class Effects(QWidget):
         if mode in self.rows:
             self.list.setCurrentRow(self.rows[mode])
 
+    def lock(self, locked):
+        """Factory firmware shows its own effects only. What needs ours is grey."""
+        if locked == self.locked:
+            return
+        self.locked = locked
+        if locked:
+            if self.streaming:
+                self.host.resume_effect = self.host.running_effect()
+                self.stop()
+            if self.pc_kind() is not None:
+                self.syncing = True
+                self.select_mode(1)
+                self.syncing = False
+                self.host.connection.submit("settings")  # which one it really is
+        tip = tr("Нужна прошивка Rainy Studio") if locked else ""
+        for data, row in self.rows.items():
+            if isinstance(data, tuple):
+                item = self.list.item(row)
+                item.setFlags(Qt.ItemFlag.NoItemFlags if locked else
+                              Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
+                item.setData(Qt.ItemDataRole.ForegroundRole, QColor("#565865") if locked else None)
+                item.setToolTip(tip)
+        self.builder.setEnabled(not locked)
+        self.builder.setToolTip(tip)
+        self.get.setVisible(locked)
+        self.refresh()
+        if not locked and self.host.resume_effect and not self.host.retrying:
+            QTimer.singleShot(0, self.host.resume)
+
     def load(self, values):
         """Show the keyboard's settings without sending anything back."""
         if self.streaming or self.pc_kind() is not None:
@@ -584,15 +618,17 @@ class Effects(QWidget):
         item = self.list.currentItem()
         editing = kind == -1 and not self.layers.isHidden()
         self.title.setText((item.text() if item else "") + (
-            "  ·  " + tr(layers.CATALOG[self.layers.item["effect"]].name) if editing else ""))
+            "  ·  " + tr(layers.CATALOG[self.layers.item["effect"]].name) if editing and self.layers.item else ""))
+        empty = kind == -1 and not self.layers.item
         off = self.mode() == 0
         # Next to the list of effects the settings of some layer would say nothing.
-        self.custom.setVisible(editing or kind not in (None, -1))
-        self.reset_button.setVisible(editing or kind not in (None, -1))
+        for view in (self.custom, self.reset_button):
+            view.setVisible(editing and not empty or kind not in (None, -1))
         self.brightness_box.setDirection(QBoxLayout.LeftToRight if kind is not None else QBoxLayout.TopToBottom)
         if kind is not None and getattr(self, "shown_kind", None) != kind:
             self.show_cfg()
         self.apply.setVisible(kind is not None)
+        self.apply.setEnabled(self.streaming or not empty)
         for w in (self.captions[1], self.sliders[1]):
             w.setVisible(kind is None)
         self.bar.setStretch(1, 1 if kind is None else 0)
@@ -604,7 +640,10 @@ class Effects(QWidget):
         self.sliders[0].setMinimum(1 if kind is not None else 0)
         self.board.layout_keys()
         if kind is None:
-            self.desc.setText(tr("Штатный эффект применяется сразу. Превью показывает подсветку клавиатуры."))
+            self.desc.setText(tr("Эффекты с ПК и конструктор заработают после установки прошивки." if self.locked else
+                                 "Штатный эффект применяется сразу. Превью показывает подсветку клавиатуры."))
+        elif empty:
+            self.desc.setText("")
         else:
             effect = self.current_effect()
             extra = ""
@@ -687,7 +726,8 @@ class Effects(QWidget):
             return
         frame = self.engine.frame(effect, {} if kind == -1 else self.values(effect), self.host.board.colors)
         error = self.engine.audio.error if effect.audio else ""
-        self.board.note = tr("Нет звука") + " · " + error if error else ""
+        self.board.note = (tr("Нет звука") + " · " + error if error else
+                           tr("Слоёв пока нет. Нажми «+» слева.") if kind == -1 and not self.layers.item else "")
         if items is not None:
             self.show_frame(self.host.automation.scale(frame), "● играет в клавиатуре")
             self.steer(items)
@@ -800,6 +840,9 @@ class Effects(QWidget):
         return card
 
     def retranslate(self):
+        if self.locked:  # the hints of the grey rows
+            self.lock(False)
+            self.lock(True)
         self.layers.retranslate()
         self.layer_view(self.pc_kind()==-1 and not self.layers.isHidden())
         for row in range(self.list.count()):
@@ -832,7 +875,7 @@ class Effects(QWidget):
     def current_effect(self):
         kind = self.pc_kind()
         if kind == -1:
-            return self.layers.mix.instance(self.layers.item)[1]
+            return self.layers.mix.instance(self.layers.item)[1] if self.layers.item else None
         return fx.EFFECTS[kind] if kind is not None else None
 
     def values(self, effect):
@@ -841,7 +884,7 @@ class Effects(QWidget):
         return {**fx.defaults(effect), **self.cfg["fx"].get(effect.id, {})}
 
     def export_cfg(self):
-        return {**self.cfg,"stack":self.layers.mix.items,"mixes":self.layers.presets}
+        return {**self.cfg,"stack":self.layers.mix.items,"blank":True,"mixes":self.layers.presets}
 
     def set_cfg(self, data):
         self.cfg = checked_cfg(data or {})
@@ -1075,6 +1118,9 @@ class Effects(QWidget):
         if self.pc_kind() is None:
             self.push.stop()
             self.push_native()
+            return
+        if not self.streaming and self.current_effect() is None:
+            self.host.notify("Слоёв пока нет. Нажми «+» слева.")
             return
         self.steered = None
         if self.streaming:

@@ -26,17 +26,19 @@ def layer(effect, opacity=100, blend=2, keys=ALL, **params):
                 keys=sorted(keys), params=params)
 
 
-def initial():
+def demo():
+    """What the constructor used to open with. It starts empty now."""
     return [layer("trail", 100, 2, stops=["#ffffff"]),
             layer("gradient", 90, 0, GROUPS["WASD"], stops=["#ff2745"], pattern=4),
             layer("aurora", 65, 0)]
 
 
 def checked(data):
+    """Layers from the settings. Nothing is a mix as well: the one everybody starts with."""
     try:
-        return strict(data)
+        return strict(data) if data else []
     except ValueError:
-        return initial()
+        return []
 
 
 def strict(data):

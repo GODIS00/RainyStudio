@@ -57,7 +57,7 @@ class LayerPanel(QWidget):
         super().__init__()
         self.owner = owner
         self.index = 0
-        self.mix = layers.Stack(layers.initial())
+        self.mix = layers.Stack([])
         self.presets = {}
         self.start_history()
         box = QVBoxLayout(self)
@@ -90,7 +90,7 @@ class LayerPanel(QWidget):
             return field
 
         line = row()
-        button(line,"Сохранить","Сохранить микс",self.save)
+        self.saver = button(line,"Сохранить","Сохранить микс",self.save)
         button(line,"Открыть","Мои миксы",self.open_menu)
         line = row()
         line.addWidget(QLabel(tr("Слои")))
@@ -120,6 +120,11 @@ class LayerPanel(QWidget):
         self.up = button(line,"↑","Выше",lambda:self.move(-1))
         self.down = button(line,"↓","Ниже",lambda:self.move(1))
         self.remove = button(line,"−","Удалить слой",self.delete)
+        self.examples = QPushButton(tr("Готовые композиции")+"…")
+        self.examples.setCursor(Qt.PointingHandCursor)
+        self.examples.setFocusPolicy(Qt.NoFocus)
+        self.examples.clicked.connect(lambda: self.gallery())
+        box.addWidget(self.examples)
         self.effect = combo("Эффект")
         self.effect.activated.connect(self.replace)
         self.zone = combo("Клавиши")
@@ -127,7 +132,8 @@ class LayerPanel(QWidget):
         self.blend = combo("Наложение")
         self.blend.activated.connect(lambda i:self.change("blend",i))
         line = row()
-        line.addWidget(QLabel(tr("Непрозрачность")))
+        opaque = QLabel(tr("Непрозрачность"))
+        line.addWidget(opaque)
         line.addStretch()
         self.pct = QLabel()
         line.addWidget(self.pct)
@@ -137,18 +143,25 @@ class LayerPanel(QWidget):
         self.opacity.valueChanged.connect(self.set_opacity)
         box.addWidget(self.opacity)
         line = row()
-        button(line,"Записать в клавиатуру","Микс играет без программы, по кабелю и через донгл",self.keep)
+        self.keeper = button(line,"Записать в клавиатуру","Микс играет без программы, по кабелю и через донгл",self.keep)
+        # About the chosen layer: nothing of it is there while the mix is empty.
+        self.about = (self.effect,self.zone,self.blend,opaque,self.pct,self.opacity)
         self.retranslate()
 
     @property
     def item(self):
-        return self.mix.items[self.index]
+        """The chosen layer, None while there are no layers."""
+        return self.mix.items[self.index] if self.mix.items else None
 
     def restore(self, cfg):
-        self.mix = layers.Stack(layers.checked(cfg.get("stack")))
+        stack = layers.checked(cfg.get("stack"))
+        if not cfg.get("blank") and stack==layers.demo():
+            stack = []  # an older version put it there, not the user
+        self.mix = layers.Stack(stack)
         saved = cfg.get("mixes",{})
-        self.presets = {n:layers.checked(data) for n,data in list(saved.items())[:32]
-                        if isinstance(n,str) and 0<len(n)<=40} if isinstance(saved,dict) else {}
+        self.presets = {n:items for n,data in list(saved.items())[:32]
+                        if isinstance(n,str) and 0<len(n)<=40 and (items:=layers.checked(data))
+                        } if isinstance(saved,dict) else {}
         self.index = 0
         self.start_history()
         self.rebuild()
@@ -193,7 +206,7 @@ class LayerPanel(QWidget):
                     old.update(deepcopy(item))
                     out[n] = old
         self.mix.items = [o if o is not None else deepcopy(i) for o,i in zip(out,items)]
-        self.index = next((n for n,o in enumerate(self.mix.items) if o is chosen),min(self.index,len(items)-1))
+        self.index = next((n for n,o in enumerate(self.mix.items) if o is chosen),max(0,min(self.index,len(items)-1)))
         self.changed()
 
     def arrows(self):
@@ -256,17 +269,36 @@ class LayerPanel(QWidget):
         self.dim()
         self.up.setEnabled(self.index>0)
         self.down.setEnabled(self.index<n-1)
-        self.remove.setEnabled(n>1)
+        self.remove.setEnabled(n>0)
         self.plus.setEnabled(n<layers.LIMIT)
-        self.duplicate.setEnabled(n<layers.LIMIT)
+        self.duplicate.setEnabled(0<n<layers.LIMIT)
+        for b in (self.saver,self.keeper):
+            b.setEnabled(n>0)
+        self.examples.setText(tr("Готовые композиции")+"…")
+        self.examples.setVisible(not n)
+        kind = "" if n else "tonal"  # the one thing to do on an empty page
+        if self.plus.objectName()!=kind:
+            self.plus.setObjectName(kind)
+            self.plus.style().unpolish(self.plus)
+            self.plus.style().polish(self.plus)
+        if not n:
+            for view in self.about:
+                view.hide()
+            return
         self.effect.setCurrentIndex(self.effect.findData(self.item["effect"]))
         self.blend.setCurrentIndex(self.item["blend"])
         self.update_zone()
         with QSignalBlocker(self.opacity):
             self.opacity.setValue(self.item["opacity"])
         self.pct.setText(f'{self.item["opacity"]}%')
+        for view in self.about:  # last: they appear with their values
+            view.show()
 
     def update_zone(self):
+        if not self.item:
+            if hasattr(self.owner,"board"):
+                self.owner.board.select(set())
+            return
         keys = set(self.item["keys"])
         name = next((name for name,ids in GROUPS.items() if ids==keys),"Свои клавиши")
         self.zone.setItemText(5,tr("Свои клавиши")+f" ({len(keys)})")
@@ -290,6 +322,8 @@ class LayerPanel(QWidget):
     def key(self, k):
         """The first click on a full board starts a zone of its own, and giving
         up its last key fills the board again. A layer is never left without keys."""
+        if not self.item:
+            return
         keys = set(self.item["keys"])
         if len(keys)==81:
             keys.clear()
@@ -300,6 +334,8 @@ class LayerPanel(QWidget):
         self.set_keys(keys)
 
     def sweep(self, k):
+        if not self.item:
+            return
         keys = set(self.item["keys"])
         if self.adding is None or (k in keys)==self.adding or (not self.adding and keys=={k}):
             return
@@ -353,7 +389,8 @@ class LayerPanel(QWidget):
 
     def insert(self,duplicate,effect="stars"):
         if len(self.mix.items)<layers.LIMIT:
-            item = deepcopy(self.item) if duplicate else layers.layer(effect,75)
+            # The first one has nothing below it to shine through.
+            item = deepcopy(self.item) if duplicate else layers.layer(effect,75 if self.item else 100)
             self.mix.items.insert(self.index,item)
             self.changed()
 
@@ -366,12 +403,14 @@ class LayerPanel(QWidget):
             self.changed()
 
     def delete(self):
-        if len(self.mix.items)>1:
+        if self.mix.items:
             self.mix.items.pop(self.index)
-            self.index = min(self.index,len(self.mix.items)-1)
+            self.index = max(0,min(self.index,len(self.mix.items)-1))
             self.changed()
 
     def save(self):
+        if not self.mix.items:  # Ctrl+S comes here as well
+            return self.owner.host.notify("Слоёв пока нет. Нажми «+» слева.")
         name,ok = QInputDialog.getText(self,tr("Сохранить микс"),tr("Название профиля"))
         name = name.strip()
         if not ok or not name:

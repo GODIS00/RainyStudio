@@ -620,6 +620,16 @@ def select_language(index):
     Näppäimistö on valmis|Valmiit tehosteet ja omat tasot|Oma väri joka näppäimelle|Uudet toiminnot näppäimille ja säätimelle
     La tastiera è pronta|Effetti pronti e livelli tuoi|Un colore per ogni tasto|Nuove azioni per i tasti e la manopola
     """)
+    group("""
+    Установить прошивку|Эффекты с ПК и конструктор заработают после установки прошивки.|Слоёв пока нет. Нажми «+» слева.
+    Install firmware|PC effects and the layer studio need the firmware.|No layers yet. Press “+” on the left.
+    Zainstaluj firmware|Efekty z PC i studio warstw wymagają firmware.|Nie ma jeszcze warstw. Naciśnij „+” po lewej.
+    Firmware installieren|PC-Effekte und das Ebenenstudio brauchen die Firmware.|Noch keine Ebenen. Drücke links auf „+“.
+    Installer le firmware|Les effets PC et le studio de calques ont besoin du micrologiciel.|Pas encore de calques. Appuyez sur « + » à gauche.
+    Instalar firmware|Los efectos de PC y el estudio de capas necesitan el firmware.|Aún no hay capas. Pulsa «+» a la izquierda.
+    Asenna ohjelmisto|PC-tehosteet ja tasostudio tarvitsevat laiteohjelmiston.|Ei vielä tasoja. Paina vasemmalta ”+”.
+    Installa firmware|Gli effetti PC e lo studio livelli richiedono il firmware.|Ancora nessun livello. Premi «+» a sinistra.
+    """)
 
 
 select_language(LANG)

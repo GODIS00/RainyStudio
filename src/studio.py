@@ -774,6 +774,7 @@ class Studio(QWidget):
         menu.addSeparator()
         own = self.effects.layers.presets
         mine = menu.addMenu(tr("Миксы"))
+        mine.setEnabled(not self.effects.locked)
         for name, items in own.items():
             entry(mine, name, self.play_mix, items)
         if own:
@@ -1005,7 +1006,10 @@ class Studio(QWidget):
                 self.level = max(0, min(100, int(data["brightness"])))
                 self.brightness.setValue(self.level)
                 self.auto.setChecked(bool(data.get("auto")))
-                self.effects.set_cfg(data.get("pc"))
+                effects = data.get("pc")
+                if isinstance(effects, dict) and data.get("pc_running") == "stack":
+                    effects = {**effects, "blank": True}  # it is playing: keep it, whatever it is
+                self.effects.set_cfg(effects)
                 if isinstance(data.get("gradient"), str) and QColor(data["gradient"]).isValid():
                     self.seed_auto = bool(data.get("accent_auto"))
                     self.apply_theme(data["gradient"] if data.get("flat") else theme.DEFAULT_SEED)
@@ -1307,6 +1311,9 @@ class Studio(QWidget):
         """A mix from a file or a menu goes into the constructor. Ctrl+Z brings back what was there."""
         self.switch(0)
         self.effects.layers.show_items(items)
+        if self.effects.locked:
+            self.notify("Для отправки нужна прошивка Rainy Studio")
+            return
         self.effects.select_mode(("pc", -1))
         self.effects.layer_view(True)
         self.effects.refresh()
@@ -1316,6 +1323,9 @@ class Studio(QWidget):
         if self.updating or self.exiting or self.transfer.writing:
             return
         effects = self.effects
+        if effects.locked:
+            self.notify("Для отправки нужна прошивка Rainy Studio")
+            return
         effects.layers.show_items(items)
         self.resume_effect = None
         effects.select_mode(("pc", -1))
@@ -1443,6 +1453,7 @@ class Studio(QWidget):
             self.active = active
             was_online = self.online
             self.online = active is not None
+            self.effects.lock(not self.online)
             if had_change or not was_online:
                 self.automation.clear()
                 self.automation.schedule()
@@ -1608,13 +1619,17 @@ class Studio(QWidget):
 
     def running_effect(self):
         effect = self.effects.current_effect()
+        if self.effects.streaming and self.effects.pc_kind() == -1:
+            return "stack"
         if self.effects.streaming and effect is not None:
-            return "stack" if self.effects.pc_kind()==-1 else effect.id
+            return effect.id
         return self.resume_effect
 
     def resume(self):
         import fx
 
+        if self.effects.locked:
+            return  # it waits for our firmware
         if self.resume_effect == "stack" and not self.effects.streaming:
             self.resume_effect = None
             self.effects.select_mode(("pc",-1))

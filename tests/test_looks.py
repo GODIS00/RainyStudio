@@ -107,6 +107,9 @@ class WindowTests(unittest.TestCase):
         self.w.setAttribute(Qt.WA_DontShowOnScreen)
         self.addCleanup(self.w.close)
         self.panel = self.w.effects.layers
+        self.panel.show_items(layers.demo())
+        self.panel.start_history()
+        self.panel.arrows()
 
     def names(self):
         return [i["effect"] for i in self.panel.mix.items]
