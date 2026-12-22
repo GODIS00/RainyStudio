@@ -1,0 +1,11 @@
+__pycache__/
+.ruff_cache/
+.venv/
+.build/
+build/
+dist/
+*.exe
+*.bak
+
+# Wobkey's firmware and images built from it are not ours to publish
+*.bin

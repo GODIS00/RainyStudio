@@ -1,0 +1,5 @@
+PySide6-Essentials==6.12.1
+hidapi==0.16.0
+numpy==2.5.5
+SoundCard==0.4.6
+materialyoucolor==3.1.0

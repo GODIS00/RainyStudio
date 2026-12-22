@@ -1,0 +1,7 @@
+-r requirements.txt
+# building and checking the firmware
+ziglang==0.13.0
+pyelftools==0.33
+unicorn==2.1.4
+# building the EXE
+pyinstaller==6.22.3

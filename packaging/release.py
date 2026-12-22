@@ -1,0 +1,54 @@
+"""Builds everything for a release into dist: the installer, the portable archive, their hashes.
+The installer needs Inno Setup 7. Its ISCC.exe is looked up in ISCC, PATH and the usual folders."""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "dist"
+sys.path.insert(0, str(ROOT))
+from version import VERSION  # noqa: E402
+
+NAME = "RainyStudio-" + VERSION
+
+
+def compiler():
+    folders = [Path.home() / ".local" / "innosetup"] + [
+        Path(os.environ[key]) / "Inno Setup 7" for key in ("ProgramFiles", "ProgramFiles(x86)") if key in os.environ]
+    found = [os.environ.get("ISCC"), shutil.which("ISCC"), *(folder / "ISCC.exe" for folder in folders)]
+    for path in found:
+        if path and Path(path).exists():
+            return str(path)
+    raise SystemExit("Inno Setup 7 not found: https://jrsoftware.org/isdl.php")
+
+
+def archive():
+    target = DIST / (NAME + "-portable.zip")
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+        for path in (DIST / "RainyStudio.exe", ROOT / "packaging" / "README.txt", ROOT / "LICENSE", ROOT / "THIRD-PARTY.md"):
+            out.write(path, NAME + "/" + path.name)
+    return target
+
+
+def installer(iscc):
+    numbers = VERSION.split("-")[0] + ".0"
+    subprocess.run([iscc, "/Qp", "/DAppVersion=" + VERSION, "/DNumbers=" + numbers,
+                    str(ROOT / "packaging" / "installer.iss")], check=True)
+    return DIST / (NAME + "-setup.exe")
+
+
+def main():
+    iscc = compiler()
+    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN",
+                    str(ROOT / "packaging" / "RainyStudio.spec")], cwd=ROOT, check=True)
+    lines = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in (installer(iscc), archive())]
+    (DIST / "SHA256SUMS.txt").write_text("".join(lines), encoding="ascii", newline="\n")
+    print("".join(lines), end="")
+
+
+if __name__ == "__main__":
+    main()
