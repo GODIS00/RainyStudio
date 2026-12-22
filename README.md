@@ -1,8 +1,8 @@
-# Rainy Studio
+# Rainy Studio — Wobkey Rainy75 Pro RGB lighting software & firmware
 
-[English](docs/README.en.md) · [Руководство](docs/guide.md)
+[Скачать для Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [English](docs/README.en.md) · [Руководство](docs/guide.md)
 
-Редактор подсветки для клавиатуры **Wobkey Rainy 75 Pro** и дополнение к её прошивке. Эффекты рисует сама клавиатура, поэтому они идут плавно и по кабелю, и через донгл 2,4 ГГц.
+Rainy Studio — программа для настройки RGB-подсветки **Wobkey Rainy 75 Pro** в Windows. Назначай цвета отдельным клавишам, накладывай до шести эффектов и записывай анимацию в память клавиатуры. С прошивкой Rainy Studio она работает без запущенной программы по USB и через донгл 2,4 ГГц.
 
 ![Анимации](docs/img/effects.png)
 
