@@ -1209,9 +1209,23 @@ class Studio(QWidget):
         self.notify("Записываю микс в клавиатуру…")
         self.connection.submit("keep_mix", blob)
 
+    def circumstances(self):
+        """For the journal: what the keyboard and its user were doing."""
+        import fx
+
+        level, seen = self.automation.level, fx.PRESSES.at
+        return ", ".join((
+            f"battery {'?' if level is None else level}",
+            "cable power" if self.automation.powered else "no cable power",
+            "effect " + (self.running_effect() or "-" if self.effects.streaming else "-"),
+            f"last key {time.monotonic() - seen:.0f} s ago" if seen else "no key seen",
+        ))
+
     def received(self, action, frame, result, error):
         if self.updating:
             return
+        if protocol.LINK.news:
+            self.link.note(protocol.LINK.news, self.circumstances())
         if action == "battery":
             self.automation.consume(result[2] if result and result[1] is not None else None)
             if self.exiting and not self.connection.running:

@@ -466,6 +466,7 @@ class Link:
     """One open handle, reused between operations and reopened after errors."""
 
     def __init__(self):
+        self.news = []  # for the journal
         self.device = None
         self.pid = None
         self.preferred = None
@@ -479,6 +480,33 @@ class Link:
     @property
     def label(self):
         return PORTS[self.pid][1]
+
+    beat = None     # when the render counter was read last, and what it said
+    trouble = None  # why the link was closed, until it is open again
+    TICKS = 100     # the counter makes 83 a second, or stands still
+
+    def pulse(self):
+        """Did the keyboard start anew since the last look? Its render counter
+        begins at zero then. True, False, or None when nobody can tell."""
+        count = int.from_bytes(status(self.device, self.timeout)[2], "little")
+        now = time.monotonic()
+        before, self.beat = self.beat, (now, count)
+        if before is None or now - before[0] > 600:  # the counter has 16 bits
+            return None
+        return (count - before[1]) & 0xFFFF > (now - before[0]) * self.TICKS + 50
+
+    def reopened(self):
+        """A dropout may be over before anybody sees it: leave a note."""
+        if self.streamer.version < 8:
+            return
+        try:
+            anew = self.pulse()
+        except (OSError, LinkError):
+            anew = None
+        if self.trouble:
+            what = {True: "it had restarted", False: "it had kept running"}.get(anew, "no telling whether it restarted")
+            self.news.append(f"Link reopened, {self.label}, {what}. Before that {self.trouble}")
+        self.trouble = None
 
     @property
     def timeout(self):
@@ -549,6 +577,7 @@ class Link:
                 self.streamer.version = version(device, self.timeout)
             except OSError:
                 self.streamer.version = 0
+            self.reopened()
             return active
         if stock:
             return None, stock
@@ -565,7 +594,8 @@ class Link:
                     return active, None
                 # Reclassify a stock reply instead of retaining old capabilities.
                 self.close()
-            except (OSError, LinkError):
+            except (OSError, LinkError) as exc:
+                self.trouble = self.trouble or f"the check failed: {exc}"
                 self.close()
         result = self.open()
         return result if isinstance(result, tuple) else (result, None)
@@ -664,6 +694,12 @@ class Link:
             return stock, None, False
         label = self.label
         if action == "battery":
+            if self.streamer.version >= 8:
+                try:
+                    if self.pulse():
+                        self.news.append(f"The keyboard restarted, {label}, the link held")
+                except LinkError:
+                    pass  # the next one will do
             return label, active, battery(self.device, self.timeout) if self.streamer.version >= 6 else None
         if action == "mirror":
             return label, active, snapshot(self.device, self.timeout)
@@ -775,6 +811,7 @@ def connect(action="probe", frame=None):
     except DisplayWarning:
         raise
     except (OSError, LinkError) as first:
+        LINK.trouble = LINK.trouble or f"{action} failed: {first}"
         LINK.close()
         # Writes that change persistent state are not repeated blindly.
         if action in ("assign", "assign_knob", "effects", "level", "restore_keys", "color", "keep_mix") or (action == "reset" and frame == "stock"):

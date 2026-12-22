@@ -74,6 +74,11 @@ class Link:
     def __init__(self):
         self.state = None
 
+    def note(self, news, about):
+        """Lines from the link itself, with what was going on at that moment."""
+        while news:
+            LOG.info("%s (%s)", news.pop(0), about)
+
     def lost(self, error, idle=None):
         """idle: seconds without typing, when somebody counts them. After five
         minutes over the air the keyboard goes to sleep, which is no error."""

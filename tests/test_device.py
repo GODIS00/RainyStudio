@@ -63,6 +63,41 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(self.board.erased, 0)
 
 
+    def test_pulse_tells_a_restart_from_a_lost_link(self):
+        clock = self.enterContext(patch("protocol.time.monotonic", return_value=1000.0))
+        count = self.enterContext(patch("protocol.status", return_value=(9, 1, (65000).to_bytes(2, "little"))))
+
+        def look(seconds, value):
+            clock.return_value += seconds
+            count.return_value = (9, 1, value.to_bytes(2, "little"))
+            return self.link.pulse()
+
+        self.assertIsNone(self.link.pulse())
+        self.assertFalse(look(10, 65000 + 830 - 65536))  # wrapped around
+        self.assertFalse(look(10, 294))                  # nothing drawn meanwhile
+        self.assertTrue(look(10, 0))
+        self.assertIsNone(look(700, 5))
+
+    def test_quiet_dropout_is_noted(self):
+        link = self.enterContext(patch("protocol.LINK", self.link))
+        link.beat = (protocol.time.monotonic(), 5000)
+
+        def reopen():
+            link.device, link.pid, link.streamer.version = self.board, protocol.DONGLE, 8
+            link.reopened()
+            return False
+
+        self.board.close = lambda: None
+        self.board.cold()
+        with patch.object(link, "open", side_effect=reopen), \
+                patch.object(link, "hello", side_effect=protocol.LinkError("silence")):
+            self.assertEqual(protocol.connect("probe")[0], "2,4 ГГц")
+        self.assertEqual(len(link.news), 1)
+        self.assertIn("it had restarted. Before that the check failed: silence", link.news[0])
+        link.reopened()
+        self.assertEqual(len(link.news), 1)  # told once
+
+
 class WindowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
