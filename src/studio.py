@@ -40,6 +40,7 @@ from configs import Transfer
 from profiles import read_json
 from languages import tr, localize, install_locale
 from preferences import Preferences, finish_restart
+from device import OFFLINE, Assistant
 from native import EFFECTS
 from pages import Effects, Hotkeys, KeysPage, segmented
 from profiles import (
@@ -304,6 +305,8 @@ class Studio(QWidget):
         self.automation = Automation(self)
         self.settings_page = Preferences(self)
         self.pages.addWidget(self.settings_page)
+        self.assistant = Assistant(self)
+        self.pages.addWidget(self.assistant)
         self.setup_frame()
         self.monitor.start()
         self.switch(0)
@@ -362,6 +365,8 @@ class Studio(QWidget):
         from widgets import ConnectionBadge, BatteryBadge
         self.port = ConnectionBadge(tr("Проверяю связь…"))
         self.port.setProperty("offline", True)
+        self.port.setToolTip("Устройство")
+        self.port.clicked.connect(self.open_device)
         top.addWidget(self.port)
         self.battery_badge = BatteryBadge()
         self.battery_badge.clicked.connect(self.open_battery)
@@ -423,7 +428,8 @@ class Studio(QWidget):
                 return 16 if left else 17 if right else 15
             if left or right:
                 return 10 if left else 11
-        if y < self.pages.y() and isinstance(self.childAt(point), (QLabel, type(None))):
+        if y < self.pages.y() and isinstance(self.childAt(point), (QLabel, type(None))) \
+                and self.childAt(point) is not self.port:
             return 2  # HTCAPTION: move the window by its logo or empty header space
         return 1  # HTCLIENT
 
@@ -433,6 +439,16 @@ class Studio(QWidget):
                 self.switch(4)
             self.settings_page.stack.setCurrentIndex(1)
 
+    def open_device(self):
+        """The connection badge: help when there is no keyboard, facts when there is."""
+        if self.updating:
+            return
+        if self.port.property("offline") or self.active is None:
+            self.switch(5)
+        else:
+            self.switch(4)
+            self.settings_page.stack.setCurrentIndex(5)
+
     def preferences(self):
         self.switch(self.previous_page if self.pages.currentIndex() == 4 else 4)
 
@@ -441,7 +457,7 @@ class Studio(QWidget):
             if not self.pages.isAncestorOf(widget) and widget not in (self.minimize_button, self.maximize_button):
                 widget.setEnabled(not locked)
         for shortcut in self.findChildren(QShortcut):
-            shortcut.setEnabled(not locked and self.pages.currentIndex() != 4)
+            shortcut.setEnabled(not locked and self.pages.currentIndex() < 4)
 
     def theme_menu(self):
         from PySide6.QtCore import QRectF
@@ -497,9 +513,10 @@ class Studio(QWidget):
         if self.updating:
             return
         previous = self.pages.currentIndex()
-        if index == 4:
-            if previous != 4:
+        if index >= 4:
+            if previous < 4:
                 self.previous_page = previous
+            if index == 4 and previous != 4:
                 self.settings_page.stack.setCurrentIndex(0)
             self.tabs.setExclusive(False)
             for tab in self.tabs.buttons():
@@ -509,7 +526,7 @@ class Studio(QWidget):
             self.tabs.button(index).setChecked(True)
         self.pages.setCurrentIndex(index)
         for shortcut in self.findChildren(QShortcut):
-            shortcut.setEnabled(index != 4)
+            shortcut.setEnabled(index < 4)
         if previous != index and self.isVisible():
             from PySide6.QtCore import QPropertyAnimation
             from PySide6.QtWidgets import QGraphicsOpacityEffect
@@ -1075,7 +1092,12 @@ class Studio(QWidget):
 
     def update_port(self):
         value = tr(self.last_port)
-        if not self.online or not value:
+        if not value:
+            return
+        if not self.online:
+            # Factory firmware: it answers, there is just nothing to steer.
+            if not self.port.property("offline"):
+                self.port.setText(value)
             return
         status = self.automation.status()
         self.battery_badge.display(self.automation.level,
@@ -1163,7 +1185,7 @@ class Studio(QWidget):
         QTimer.singleShot(0, lambda: self.ambient_from(self.current_board()))
 
     def current_board(self):
-        return [self.effects.board, self.board, self.fn.board, self.board, self.board][self.pages.currentIndex()]
+        return [self.effects.board, self.board, self.fn.board, *[self.board] * 3][self.pages.currentIndex()]
 
     def stock(self, mix_too=True):
         """Back to the keyboard's own lighting. mix_too: a stored mix goes off as well."""
@@ -1192,6 +1214,12 @@ class Studio(QWidget):
             return
         if action == "battery":
             self.automation.consume(result[2] if result and result[1] is not None else None)
+            if self.exiting and not self.connection.running:
+                self.close()
+            return
+        if action == "inspect" or (action == "lamp" and result is not None):
+            device = self.settings_page.device
+            device.inspected(result) if action == "inspect" else device.lit(result)
             if self.exiting and not self.connection.running:
                 self.close()
             return
@@ -1228,6 +1256,7 @@ class Studio(QWidget):
         if result is None:
             if action in ("assign", "assign_knob", "restore_keys", "fn"):
                 self.fn.busy(False)
+            self.fn.absent(OFFLINE)
             if action in ("assign", "assign_knob", "restore_keys"):
                 self.fn.undo_pending = False
             if (action in ("animate", "play") and self.effects.streaming) or isinstance(frame, RuleFrame):
@@ -1260,9 +1289,12 @@ class Studio(QWidget):
                 self.automation.clear()
                 self.automation.schedule()
                 self.update_port()
+                if self.online and action != "fn" and self.pages.currentIndex() == 2 and not self.fn.codes:
+                    self.connection.submit("fn")
             if not self.online:
                 if action in ("fn", "assign", "assign_knob", "restore_keys"):
                     self.fn.busy(False)
+                self.fn.absent("Нужна прошивка Rainy Studio")
                 self.fn.undo_pending = False
                 if action in ("animate", "play"):
                     self.effects.stop()
@@ -1487,7 +1519,10 @@ if __name__ == "__main__":
     # The installer looks for this name and asks to close the program first.
     ctypes.windll.kernel32.CreateMutexW(None, False, "RainyStudio")
     journal.start()
+    fresh = not STATE.exists() and not PROFILE.exists()
     window = Studio()
+    if fresh:
+        window.switch(5)
     if "--tray" in sys.argv and window.tray.isVisible():
         # Started with Windows: stay in the tray and put the colours back.
         QTimer.singleShot(2500, window.probe)

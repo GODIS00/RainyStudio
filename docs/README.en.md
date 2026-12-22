@@ -35,7 +35,7 @@ A lighting editor for the **Wobkey Rainy 75 Pro** keyboard and an add-on to its 
 
    The files are not signed, so Windows may show a SmartScreen warning.
 2. Connect the keyboard with a cable and select USB with **Fn + Tab → Esc**.
-3. Install the firmware as described below. Without it the factory effects and remapping work, custom colors and animations do not.
+3. Install the firmware as described below. Without it the app sees the keyboard but cannot control its lighting or keys.
 
 The app starts in the language of your Windows if it knows it, otherwise in English. You can change it in the settings.
 
@@ -44,12 +44,12 @@ The app starts in the language of your Windows if it knows it, otherwise in Engl
 This repository does not contain Wobkey's firmware. It holds only our add-on, and the app takes the factory image from the official file.
 
 1. Open the firmware section on the [Wobkey website](https://www.wobkey.com/pages/rainy_75_support) and download RGB Firmware for Standard/Pro. Do not run it.
-2. In the app open Settings → Firmware → Choose file… and pick the downloaded file.
-3. Accept the risk, click Rainy Studio V8.1 and keep the cable connected until the app confirms CRC `1f947630`.
+2. The setup assistant opens on the first start. Later you find it in Settings → Device. Click Choose file… and pick the downloaded file.
+3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `1f947630`.
 
 An interrupted update can disable the keyboard. [Recovery over SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) needs a hardware programmer. The receiver keeps its own firmware.
 
-**Back to the factory firmware:** click Factory V0111 on the same page, its CRC is `85e44b00`. The same from source:
+**Back to the factory firmware:** click Factory V0111 in Settings → Firmware, its CRC is `85e44b00`. The same from source:
 
 ```powershell
 python src/firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions).exe" --install stock
@@ -57,7 +57,7 @@ python src/firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Vers
 
 ## If something does not work
 
-The app writes errors and lost connections to `errors.log`. Open its folder in Settings → General → Error log. Attach the file to your report and mention the app version, shown at the bottom left of the settings. The log contains no key presses, and the path to your user folder is cut out.
+The app writes errors and lost connections to `errors.log`. Open its folder in Settings → General → Error log. Easier still, save a report in Settings → Device → Save report…: it includes the log and the facts about the keyboard. Attach the file to your report and mention the app version, shown at the bottom left of the settings. The log contains no key presses, and the path to your user folder is cut out.
 
 ## Data and privacy
 

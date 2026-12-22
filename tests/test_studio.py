@@ -617,7 +617,7 @@ class InterfaceTests(unittest.TestCase):
         w.switch(4)
         d = w.settings_page
         w.rules["example.exe"] = "Закат"
-        for index in range(5):
+        for index in range(6):
             d.sections.button(index).click()
             self.app.processEvents()
             self.assertEqual(d.stack.currentIndex(),index)

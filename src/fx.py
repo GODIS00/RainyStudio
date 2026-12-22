@@ -1401,6 +1401,7 @@ class KeyPoll:
         self.down = set()
         self.primed = False
         self.pending = []  # presses not yet taken by the effect engine
+        self.seen = set()  # keys pressed since somebody cleared it, for the key test
         self.info = (ctypes.c_uint * 2)(8, 0)  # LASTINPUTINFO: size, tick
         self.tick = None
         self.until = 0.0
@@ -1439,6 +1440,7 @@ class KeyPoll:
         if not self.primed:
             self.primed = True
             return []
+        self.seen.update(pressed)
         self.pending.extend(pressed)
         del self.pending[:-64]
         return pressed

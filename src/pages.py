@@ -1206,8 +1206,20 @@ class KeysPage(QWidget):
             self.backup["knobs"] = dict(self.knobs)
             self.save_backup()
         self.busy(False)
+        for b in self.knob_buttons:
+            b.setEnabled(True)
         self.redraw()
         self.retarget()
+
+    def absent(self, reason):
+        """Nothing was read yet and nothing can be: say why instead of waiting."""
+        if self.codes:
+            return
+        self.busy(True)
+        self.title.setText(tr(reason))
+        for b in self.knob_buttons:
+            b.setText("—")
+            b.setEnabled(False)
 
     def snapshot(self):
         return (self.codes[1], self.codes[0], dict(self.knobs)) if self.codes and self.knobs else None

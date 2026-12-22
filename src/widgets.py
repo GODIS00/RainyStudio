@@ -690,8 +690,15 @@ class SmoothSlider(QSlider):
 
 
 class ConnectionBadge(QLabel):
+    clicked = Signal()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+
     def __init__(self, value):
         super().__init__(value)
+        self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(30)
         self.setContentsMargins(24, 0, 12, 0)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)

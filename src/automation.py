@@ -172,19 +172,23 @@ class Automation:
         self.resting = False
         if self.rest_timer.isActive():
             self.rest_timer.start(250)
-        if not h.online:
-            return
+        if h.online and self.relight():
+            h.notify("Подсветка включена")
+
+    def relight(self):
+        """Puts back what the keyboard showed before something covered it."""
+        h = self.host
         if self.active in h.entries:
             h.connection.submit("send", RuleFrame(fade(*h.entries[self.active])))
         elif h.effects.streaming:
             h.effects.tick()
         elif protocol.LINK.streamer.version < 8 or h.connection.pictures():
-            return
+            return False
         elif h.last_frame is not None:
             h.connection.submit("send", h.last_frame)
         else:
             h.connection.submit("reset")
-        h.notify("Подсветка включена")
+        return True
 
     def shade(self):
         return 0 if self.resting else self.factor

@@ -615,6 +615,36 @@ class Link:
         else:
             self.mix = state["enabled"]
 
+    ROUNDS = 20
+
+    def inspect(self, stock):
+        """Facts for the device page: the extension, the image, the speed of the answers."""
+        port = stock or self.label
+        info = {"port": port, "version": self.streamer.version, "crc": None, "times": [], "lost": 0}
+        missed = 0
+        if not stock:
+            drain(self.device)
+            for _ in range(self.ROUNDS):
+                started = time.perf_counter()
+                try:
+                    exchange(self.device, request(0, secrets.token_bytes(2)), 1, self.timeout)
+                except LinkError:
+                    info["lost"] += 1
+                    missed += 1
+                    if missed == 3:
+                        break
+                else:
+                    missed = 0
+                    info["times"].append(1000 * (time.perf_counter() - started))
+        if port == PORTS[USB][1]:
+            from firmware import update
+            try:
+                with update.wired() as board:
+                    info["crc"] = update.query(board)[::-1].hex()
+            except OSError:
+                pass  # the page shows the extension version instead
+        return info
+
     def run(self, action, frame):
         self.note = ""
         if action in ("send", "restore", "reset", "animate", "effects", "keep_mix"):
@@ -628,6 +658,8 @@ class Link:
             if not active:
                 self.streamer.reset()
                 self.stage.reset()
+        if action == "inspect":
+            return stock or self.label, active, self.inspect(stock)
         if stock:
             return stock, None, False
         label = self.label
@@ -667,8 +699,9 @@ class Link:
             self.stage.play(self.device, *frame, self.timeout)
             self.cached = True
             return label, True, True
-        if action == "rest":
-            # Black over whatever plays, until the program falls silent.
+        if action in ("rest", "lamp"):
+            # One colour over whatever plays, until the program falls silent:
+            # black for the idle light, any other for the test of the LEDs.
             if self.streamer.version < 8:
                 return label, active, False
             if self.stage.blob != frame:
@@ -728,6 +761,7 @@ LINK = Link()
 ACTIONS = (
     "animate", "probe", "send", "reset", "restore", "settings", "effects", "fn", "assign",
     "battery", "mirror", "level", "restore_keys", "assign_knob", "color", "keep_mix", "play", "rest",
+    "inspect", "lamp",
 )
 
 

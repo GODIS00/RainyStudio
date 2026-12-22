@@ -193,6 +193,7 @@ QPushButton#primary:disabled {{ background:{HIGH}; color:#5b5d69; }}
 QPushButton#tonal {{ background:{soft}; color:{tint}; border:1px solid {rgba(a, 0.55)};
   border-radius:11px; padding:5px 12px; }}
 QPushButton#tonal:hover {{ background:{rgba(a, 0.3)}; color:white; }}
+QPushButton#tonal:disabled {{ background:{LOW}; color:#5b5d69; border-color:{LINE}; }}
 QPushButton#tonal[current="true"] {{ background:{grad}; color:white; }}
 QPushButton#text, QPushButton#quiet {{ background:transparent; color:{tint}; padding:4px 8px; }}
 QPushButton#text:hover, QPushButton#quiet:hover {{ background:{HIGH}; color:white; }}
