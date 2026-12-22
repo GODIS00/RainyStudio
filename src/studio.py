@@ -1205,7 +1205,9 @@ class Studio(QWidget):
         self.notify("Включаю штатные эффекты…")
         self.connection.submit("reset", "stock" if mix_too else None)
 
-    def keep_mix(self, blob):
+    slots = None  # the open window of the stored mixes
+
+    def keep_mix(self, blob, slot=0):
         """The constructor's mix moves into the keyboard and plays without the program."""
         if self.updating or self.exiting or self.transfer.writing:
             return
@@ -1215,7 +1217,32 @@ class Studio(QWidget):
         self.live.setChecked(False)
         self.live_timer.stop()
         self.notify("Записываю микс в клавиатуру…")
-        self.connection.submit("keep_mix", blob)
+        self.connection.submit("keep_mix", (blob, slot) if slot else blob)
+
+    def taken(self, rule=False):
+        """A mix key was pressed: the keyboard's own mix goes before the program."""
+        self.automation.resting = False
+        if rule:
+            return
+        self.resume_effect = None
+        self.retrying = False
+        self.effects.stop()
+        self.live.setChecked(False)
+        self.live_timer.stop()
+        self.last_frame = None
+        self.persist()
+        self.notify("Микс выбран на клавиатуре")
+
+    def choose_mix(self, n):
+        """Plays a mix from the keyboard's memory, protocol.NOBODY = the stock effects."""
+        if self.updating or self.exiting or self.transfer.writing:
+            return
+        self.resume_effect = None
+        self.retrying = False
+        self.effects.stop()
+        self.live.setChecked(False)
+        self.live_timer.stop()
+        self.connection.submit("choose", n)
 
     def circumstances(self):
         """For the journal: what the keyboard and its user were doing."""
@@ -1236,6 +1263,17 @@ class Studio(QWidget):
             self.link.note(protocol.LINK.news, self.circumstances())
         if action == "battery":
             self.automation.consume(result[2] if result and result[1] is not None else None)
+            if self.exiting and not self.connection.running:
+                self.close()
+            return
+        if result is not None and isinstance(result[2], str) and result[2] == protocol.TAKEN:
+            self.taken(isinstance(frame, RuleFrame))
+            result = (result[0], result[1], False)
+            if action in ("rest", "lamp"):
+                return
+        if self.slots is not None:
+            self.slots.received(action, result, error)
+        if action in ("slots", "idle") and result is not None:
             if self.exiting and not self.connection.running:
                 self.close()
             return
@@ -1351,6 +1389,13 @@ class Studio(QWidget):
                 self.last_frame = None
                 self.persist()
                 self.notify(error or "Микс играет сам. Программу можно закрыть.")
+            elif action == "choose":
+                self.last_frame = None
+                self.persist()
+                self.notify("Микс из памяти клавиатуры" if protocol.LINK.mix else "Штатные эффекты включены")
+            elif action == "mix_keys":
+                self.fn.load(changed[0])
+                self.notify("Назначение записано в клавиатуру и проверено")
             elif action in ("settings", "effects"):
                 if action == "effects" or not self.effects.dirty:
                     self.effects.load(changed)

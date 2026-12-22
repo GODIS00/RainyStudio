@@ -1260,7 +1260,7 @@ static void obey(u32 wish, u32 now) {
     if (n != OFF && !filled(n, &h)) return;
     if (M.live || S->active) {
         M.taken = 1;
-        S->active = 0;
+        S->active = S->fresh = 0;           /* also a frame that came this very moment */
         if (M.live) end_live();
     }
     choose(n);

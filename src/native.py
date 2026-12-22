@@ -163,6 +163,8 @@ CATALOG = {
         (0x7823, "Оттенок +"), (0x7824, "Оттенок −"), (0x7825, "Насыщенность +"), (0x7826, "Насыщенность −"),
         (0x7827, "Яркость +"), (0x7828, "Яркость −"), (0x7829, "Ускорить"), (0x782A, "Замедлить"),
     ],
+    "Миксы": [(0x7E40 + i, f"Микс {i + 1}") for i in range(5)]
+    + [(0x7E45, "Следующий микс"), (0x7E46, "Микс вкл / выкл")],
     "Подключение": [
         (0x7F02, "Bluetooth 1"), (0x7F03, "Bluetooth 2"), (0x7F04, "Bluetooth 3"),
         (0x7F00, "Радиоканал 2,4 ГГц"), (0x7F01, "Смена подключения"), (0x7F05, "Блокировка Win"),
@@ -173,7 +175,9 @@ CATALOG = {
 NAMES = {code: name for group in CATALOG.values() for code, name in group}
 MODS = [(0x01, "Ctrl"), (0x02, "Shift"), (0x04, "Alt"), (0x08, "Win")]
 RIGHT = 0x10
+MIXES = range(0x7E40, 0x7E47)  # firmware V9 and up understands them
 SHORT = {
+    **{0x7E40 + i: f"Mix {i + 1}" for i in range(5)}, 0x7E45: "Mix →", 0x7E46: "Mix",
     0x7820: "On/off", 0x7821: "Эффект", 0x7822: "Эфф −", 0x7823: "Hue +", 0x7824: "Hue −",
     0x7825: "Sat +", 0x7826: "Sat −", 0x7827: "Свет +", 0x7828: "Свет −", 0x7829: "Темп +",
     0x782A: "Темп −", 0x7F05: "Замок", 0x7F06: "ОС", 0x7F09: "Заряд", 0x7F00: "2.4G",
@@ -295,6 +299,22 @@ def mapping(dev, layer):
 def write_key(dev, layer, idx, value):
     row, col = divmod(MATRIX.index(idx), 16)
     command(dev, [5, layer, row, col, value >> 8, value & 255], 4)
+
+
+def mix_keys(dev):
+    """Fn + 1..5 choose a mix. They typed their digit before; a key that got
+    another job meanwhile keeps it. Returns the layout and the keys left out."""
+    before, busy = mapping(dev, 1), []
+    for n in range(5):
+        idx, code = 16 + n, 0x7E40 + n
+        if before[idx] in (0x1E + n, 0x0001, 0x0000):
+            write_key(dev, 1, idx, code)
+        elif before[idx] != code:
+            busy.append(n + 1)
+    after = mapping(dev, 1)
+    if any(after[i] != (0x7E40 + i - 16 if 16 <= i < 21 and i - 15 not in busy else before[i]) for i in range(81)):
+        raise LinkError("Запись не подтвердилась. Обнови раскладку и проверь.")
+    return (after, mapping(dev, 0), knobs(dev)), busy
 
 
 def validate_layout(layers, encoders):

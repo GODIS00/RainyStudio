@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (QWidget,QHBoxLayout,QVBoxLayout,QListWidget,QList
                                QComboBox,QPushButton,QLabel,QInputDialog,QMenu,QMessageBox)
 import layers
 import mix as onboard
+import protocol
 from languages import tr
 from profiles import GROUPS
 from widgets import SmoothSlider
@@ -230,7 +231,22 @@ class LayerPanel(QWidget):
         self.owner.host.persist()
 
     def keep(self):
-        """The mix moves into the keyboard's memory (firmware V7)."""
+        """The mix moves into the keyboard's memory: into the only place there is
+        (firmware V7), or into one of five (V9)."""
+        host = self.owner.host
+        if protocol.LINK.streamer.version >= 9:
+            from slots import Slots
+            host.slots = Slots(self)
+            host.slots.read()
+            host.slots.exec()
+            host.slots = None
+            return
+        blob = self.packed()
+        if blob is not None:
+            host.keep_mix(blob)
+
+    def packed(self):
+        """The mix for the keyboard, None when there is nothing to store."""
         host = self.owner.host
         items = self.mix.items
         blob = onboard.pack(items,host.board.colors)
@@ -238,12 +254,18 @@ class LayerPanel(QWidget):
         if blob is None:
             QMessageBox.information(self,tr("Записать в клавиатуру"),
                                     tr("Без программы не работают") + ": " + lost if lost else tr("Включи хотя бы один слой"))
-            return
+            return None
         if lost and QMessageBox.question(self,tr("Записать в клавиатуру"),
                 tr("Без программы не работают") + ": " + lost + "\n" + tr("Записать остальные слои?"),
                 QMessageBox.Yes|QMessageBox.No,QMessageBox.Yes)!=QMessageBox.Yes:
-            return
-        host.keep_mix(blob)
+            return None
+        return blob
+
+    def show_items(self, items):
+        """Opens a mix that came from elsewhere, after the same checks as a saved one."""
+        self.mix = layers.Stack(layers.checked(items))
+        self.index = 0
+        self.changed()
 
     def open_menu(self):
         menu = QMenu(self)

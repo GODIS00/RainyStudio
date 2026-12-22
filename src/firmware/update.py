@@ -25,7 +25,7 @@ STORE = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'RainyStudio' / 'f
 SITE = 'https://www.wobkey.com/pages/rainy_75_support'
 IMAGES = {
     'stock': patch.STOCK_SHA,
-    'v9': '33f2280d64fd32b58ec4fed34d6f0d9036ff6ac7f7a1f739701c7138cc571fb5',
+    'v9': '9df93205653f5d10d60fae370ef6ffd38e69824444dbd36ab974f9c291bada9d',
 }
 # Checksums a keyboard may report. Anything else is left alone.
 KNOWN = {
@@ -41,7 +41,7 @@ KNOWN = {
     'c9c6c46e': 'v8a',
     '2f71aaf1': 'v8-original',
     '1f947630': 'v8',
-    'b19ceaf8': 'v9',
+    '913041d0': 'v9',
     'db411892': 'studio',
 }
 

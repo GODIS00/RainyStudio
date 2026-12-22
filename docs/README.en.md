@@ -11,7 +11,7 @@ A lighting editor for the **Wobkey Rainy 75 Pro** keyboard and an add-on to its 
 ## Features
 
 - 35 animations: flowing colors, key reactions, an equalizer, system load. Plus the 18 factory ones.
-- A constructor with up to six layers. Save the result to the keyboard and it plays without the app.
+- A constructor with up to six layers. Five of them fit into the keyboard, play without the app and switch with Fn + 1…5.
 - Per-key painting, gradients, saved profiles.
 - Remapping of keys and the knob on the main and Fn layers.
 - A lighting profile for each program, global shortcuts.

@@ -161,7 +161,7 @@ class StreamingTests(unittest.TestCase):
             with self.assertRaises(protocol.LinkError):
                 link.run("keep_mix", blob)
             link.streamer.version = protocol.version(board)
-            self.assertEqual(link.streamer.version, 8)
+            self.assertEqual(link.streamer.version, 9)
             frame = bytes(range(243))
             link.run("animate", frame)
             self.assertEqual(shown(), scale(frame, 9))

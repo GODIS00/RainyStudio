@@ -540,6 +540,26 @@ def select_language(index):
     Päivityksiä ei voitu tarkistaa|Päivitystä ei voitu ladata|Tiedoston allekirjoitus ei täsmää. Asennus peruttiin.|Tätä julkaisua ei ole allekirjoitettu. Lataa se julkaisusivulta.|Tiedosto ladattu ja tarkistettu|Sovellus sulkeutuu ja asennusohjelma avautuu. Asetukset säilyvät, ja niiden kopio tallennetaan backups-kansioon.
     Impossibile cercare aggiornamenti|Impossibile scaricare l’aggiornamento|La firma del file non corrisponde. Installazione annullata.|Questa versione non è firmata. Scaricala dalla pagina delle versioni.|File scaricato e verificato|L’app si chiuderà e si aprirà il programma di installazione. Le impostazioni restano, con una copia nella cartella backups.
     """)
+    group("""
+    Играть|Миксы|Микс 1|Микс 2|Микс 3|Микс 4|Микс 5|Следующий микс|Микс вкл / выкл|Миксы в клавиатуре|Читаю миксы…|Записать|Записать текущий микс сюда|Открыть в конструкторе|Назначить Fn + 1…5|Пусто|Заменить микс в этом слоте?
+    Play|Mixes|Mix 1|Mix 2|Mix 3|Mix 4|Mix 5|Next mix|Mix on / off|Mixes in the keyboard|Reading mixes…|Store|Store the current mix here|Open in the constructor|Assign Fn + 1…5|Empty|Replace the mix in this slot?
+    Odtwórz|Miksy|Miks 1|Miks 2|Miks 3|Miks 4|Miks 5|Następny miks|Miks wł. / wył.|Miksy w klawiaturze|Odczytuję miksy…|Zapisz tu|Zapisz tu bieżący miks|Otwórz w konstruktorze|Przypisz Fn + 1…5|Puste|Zastąpić miks w tym miejscu?
+    Abspielen|Mixe|Mix 1|Mix 2|Mix 3|Mix 4|Mix 5|Nächster Mix|Mix ein / aus|Mixe in der Tastatur|Mixe werden gelesen…|Ablegen|Aktuellen Mix hier ablegen|Im Baukasten öffnen|Fn + 1…5 belegen|Leer|Mix auf diesem Platz ersetzen?
+    Lire|Mix|Mix 1|Mix 2|Mix 3|Mix 4|Mix 5|Mix suivant|Mix marche / arrêt|Mix dans le clavier|Lecture des mix…|Écrire|Écrire le mix actuel ici|Ouvrir dans le constructeur|Affecter Fn + 1…5|Vide|Remplacer le mix de cet emplacement ?
+    Reproducir|Mezclas|Mezcla 1|Mezcla 2|Mezcla 3|Mezcla 4|Mezcla 5|Mezcla siguiente|Mezcla sí / no|Mezclas en el teclado|Leyendo mezclas…|Grabar|Grabar aquí la mezcla actual|Abrir en el constructor|Asignar Fn + 1…5|Vacío|¿Reemplazar la mezcla de este lugar?
+    Toista|Yhdistelmät|Yhdistelmä 1|Yhdistelmä 2|Yhdistelmä 3|Yhdistelmä 4|Yhdistelmä 5|Seuraava yhdistelmä|Yhdistelmä päälle / pois|Yhdistelmät näppäimistössä|Luetaan yhdistelmiä…|Tallenna|Tallenna nykyinen yhdistelmä tähän|Avaa rakentajassa|Määritä Fn + 1…5|Tyhjä|Korvataanko tämän paikan yhdistelmä?
+    Avvia|Mix|Mix 1|Mix 2|Mix 3|Mix 4|Mix 5|Mix successivo|Mix sì / no|Mix nella tastiera|Lettura dei mix…|Scrivi|Scrivi qui il mix attuale|Apri nel costruttore|Assegna Fn + 1…5|Vuoto|Sostituire il mix in questa posizione?
+    """)
+    group("""
+    Микс выбран на клавиатуре|Нужна прошивка V9. Она есть в настройках.|Клавиша микса включает его, а повторное нажатие возвращает штатный эффект.|Эти клавиши заняты, их назначение не изменено|Готово: Fn + 1…5 переключают миксы, даже без программы.
+    Mix chosen on the keyboard|Firmware V9 is needed. You find it in the settings.|A mix key turns the mix on. Pressing it again brings back the built-in effect.|These keys are taken and were left as they are|Done: Fn + 1…5 switch mixes, even without the app.
+    Miks wybrany na klawiaturze|Potrzebny jest firmware V9. Znajdziesz go w ustawieniach.|Klawisz miksu włącza go, a ponowne naciśnięcie przywraca wbudowany efekt.|Te klawisze są zajęte i nie zostały zmienione|Gotowe: Fn + 1…5 przełączają miksy, także bez aplikacji.
+    Mix an der Tastatur gewählt|Firmware V9 wird benötigt. Du findest sie in den Einstellungen.|Eine Mix-Taste schaltet den Mix ein. Erneutes Drücken bringt den eingebauten Effekt zurück.|Diese Tasten sind belegt und blieben unverändert|Fertig: Fn + 1…5 wechseln die Mixe, auch ohne App.
+    Mix choisi au clavier|Le micrologiciel V9 est nécessaire. Il se trouve dans les paramètres.|Une touche de mix l’active. Un nouvel appui rétablit l’effet intégré.|Ces touches sont occupées et n’ont pas été modifiées|C’est fait : Fn + 1…5 changent de mix, même sans l’appli.
+    Mezcla elegida en el teclado|Se necesita el firmware V9. Está en los ajustes.|Una tecla de mezcla la activa. Al pulsarla otra vez vuelve el efecto integrado.|Estas teclas están ocupadas y no se han cambiado|Listo: Fn + 1…5 cambian de mezcla, también sin la app.
+    Yhdistelmä valittu näppäimistöltä|Tarvitaan laiteohjelmisto V9. Se löytyy asetuksista.|Yhdistelmänäppäin kytkee sen päälle. Uusi painallus palauttaa sisäisen tehosteen.|Nämä näppäimet ovat käytössä, eikä niitä muutettu|Valmis: Fn + 1…5 vaihtavat yhdistelmää myös ilman sovellusta.
+    Mix scelto sulla tastiera|Serve il firmware V9. Lo trovi nelle impostazioni.|Un tasto mix lo attiva. Premendolo di nuovo torna l’effetto integrato.|Questi tasti sono occupati e non sono stati modificati|Fatto: Fn + 1…5 cambiano mix, anche senza app.
+    """)
 
 
 select_language(LANG)

@@ -1423,7 +1423,7 @@ class KeysPage(QWidget):
 
     # -- actions ---------------------------------------------------------------
     def assign(self, value):
-        from native import allowed, known
+        from native import MIXES, allowed, known
 
         mods = self.mods()
         if mods and 0x04 <= value <= 0xE7:
@@ -1434,6 +1434,9 @@ class KeysPage(QWidget):
                 return
             old = self.knobs[self.layer][target]
             default = self.knob_default(self.layer, target)
+            if value in MIXES:  # the knob goes its own way in the firmware
+                self.host.notify("Это действие нельзя назначить")
+                return
             if value == old:
                 self.mark_current()
                 return
@@ -1447,6 +1450,9 @@ class KeysPage(QWidget):
             return
         old = self.codes[self.layer][target]
         default = self.default(self.layer, target)
+        if value in MIXES and protocol.LINK.streamer.version < 9:
+            self.host.notify("Нужна прошивка V9. Она есть в настройках.")
+            return
         if not allowed(self.layer, target, value, default):
             self.host.notify("Клавишу Fn переназначить нельзя: без неё пропадёт слой Fn")
             return

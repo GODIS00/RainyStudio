@@ -444,5 +444,5 @@ class Assistant(QWidget):
     def start(self):
         self.settings.risk.setChecked(True)
         self.risk.setChecked(False)
-        self.settings.prepare("v8")
+        self.settings.prepare("v9")
         self.refresh()

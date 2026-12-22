@@ -77,7 +77,7 @@ class Updater(unittest.TestCase):
                     patch.object(update, "wired", return_value=nullcontext(dev)), \
                     patch.object(update, "query", return_value=bytes.fromhex("004be485")):
                 with self.assertRaises(OSError):
-                    update.update("v8")
+                    update.update("v9")
                 dev.write.assert_called_once()
 
 

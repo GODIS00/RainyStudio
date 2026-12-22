@@ -147,7 +147,7 @@ class WindowTests(unittest.TestCase):
             self.assertTrue(a.install.isEnabled())
             with patch.object(a.settings, "prepare") as prepare:
                 a.install.click()
-            prepare.assert_called_once_with("v8")
+            prepare.assert_called_once_with("v9")
             self.assertFalse(a.risk.isChecked())
             self.assertTrue(a.settings.risk.isChecked())
             self.answer("USB", False, 8)

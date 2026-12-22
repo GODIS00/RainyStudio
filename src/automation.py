@@ -193,6 +193,19 @@ class Automation:
     def shade(self):
         return 0 if self.resting else self.factor
 
+    wanted = None
+
+    def hand_over(self):
+        """Firmware V9 puts the light out by itself, also without the program. It gets
+        the setting once it has settled: every change is written to its memory."""
+        h, link = self.host, protocol.LINK
+        if not h.online or link.streamer.version < 9 or link.idle is None:
+            return
+        wanted = min(60, h.power["rest_after"]) if h.power["rest"] else 0
+        if wanted != link.idle and wanted == self.wanted and not h.connection.running:
+            h.connection.submit("idle", wanted)
+        self.wanted = wanted
+
     def battery(self):
         h = self.host
         if not h.online:
@@ -302,6 +315,7 @@ class Automation:
         if h.updating or h.exiting or h.transfer.writing:
             return
         self.battery()
+        self.hand_over()
         if self.resting:
             return
         if not h.rules and not self.active:
