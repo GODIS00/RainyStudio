@@ -1,3 +1,5 @@
+![Rainy Studio — Wobkey Rainy75 Pro RGB](img/rainy-studio.png)
+
 # Rainy Studio — Wobkey Rainy75 Pro RGB lighting software & firmware
 
 [Скачать для Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [English](../README.md) · [Руководство](guide.md)
