@@ -1,91 +1,93 @@
 # Rainy Studio — Wobkey Rainy75 Pro RGB lighting software & firmware
 
-[Скачать для Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [English](docs/README.en.md) · [Руководство](docs/guide.md)
+[Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Русский](docs/README.ru.md)
 
-Rainy Studio — программа для настройки RGB-подсветки **Wobkey Rainy 75 Pro** в Windows. Назначай цвета отдельным клавишам, накладывай до шести эффектов и записывай анимацию в память клавиатуры. С прошивкой Rainy Studio она работает без запущенной программы по USB и через донгл 2,4 ГГц.
+Rainy Studio is unofficial Windows software for the **Wobkey Rainy 75 Pro**. Set per-key RGB colors, combine up to six lighting effects and save an animation to the keyboard. With the Rainy Studio firmware, it plays over USB or 2.4 GHz wireless even after you close the app.
 
-![Анимации](docs/img/effects.png)
+![Effects](docs/img/effects-en.png)
 
-> Неофициальный проект, с Wobkey не связан. Это бета, она проверена на одной клавиатуре. Прошивку ты ставишь на свой страх и риск.
+> An unofficial project, not affiliated with Wobkey. This is a beta tested on a single keyboard. You install the firmware at your own risk.
 
-## Что умеет
+## Features
 
-- 35 анимаций: переливы, реакции на нажатия, эквалайзер, загрузка системы. Ещё 18 заводских.
-- Конструктор до шести слоёв. Готовый микс можно записать в клавиатуру, и он играет без программы.
-- Раскраска каждой клавиши, градиенты, сохранённые профили.
-- Переназначение клавиш и крутилки на основном слое и слое Fn.
-- Свой профиль подсветки для каждой программы, глобальные сочетания.
-- Заряд батареи, предупреждения, гашение подсветки без нажатий.
-- Восемь языков.
+- 35 animations: flowing colors, key reactions, an equalizer, system load. Plus the 18 factory ones.
+- A constructor with up to six layers. Save the result to the keyboard and it plays without the app.
+- Per-key painting, gradients, saved profiles.
+- Remapping of keys and the knob on the main and Fn layers.
+- A lighting profile for each program, global shortcuts.
+- Battery level, alerts, lights off when nobody types.
+- Eight languages.
 
-| Конструктор | Раскраска |
+| Constructor | Colors |
 |---|---|
-| ![Конструктор](docs/img/constructor.png) | ![Раскраска](docs/img/colors.png) |
+| ![Constructor](docs/img/constructor-en.png) | ![Colors](docs/img/colors-en.png) |
 
-## Что нужно
+## Requirements
 
-- Rainy 75 Pro ANSI с RGB и заводской прошивкой **V0111**. Другие версии, ISO и Lite не поддерживаются, программа откажется их прошивать.
-- Windows 10 или 11, 64 бита.
+- Rainy 75 Pro ANSI with RGB and factory firmware **V0111**. Other versions, ISO and Lite are not supported, and the app refuses to flash them.
+- Windows 10 or 11, 64-bit.
 
-## Установка
+## Installation
 
-1. Скачай со страницы [релизов](https://github.com/GODIS00/RainyStudio/releases) один из двух файлов:
-   - `RainyStudio-…-setup.exe`: установщик. Права администратора не нужны, программа появится в меню «Пуск» и запускается быстрее.
-   - `RainyStudio-…-portable.zip`: архив. Распакуй и запусти `RainyStudio.exe`.
+1. Download one of the two files from the [releases](https://github.com/GODIS00/RainyStudio/releases) page:
+   - `RainyStudio-…-setup.exe`: the installer. It needs no administrator rights, adds the app to the Start menu, and the app starts faster.
+   - `RainyStudio-…-portable.zip`: the archive. Unpack it and run `RainyStudio.exe`.
 
-   Файлы не подписаны, поэтому Windows может показать предупреждение SmartScreen.
-2. Подключи клавиатуру кабелем и выбери USB через **Fn + Tab → Esc**.
-3. Поставь прошивку, как описано ниже. Без неё работают заводские эффекты и переназначение клавиш, а свои цвета и анимации нет.
+   The files are not signed, so Windows may show a SmartScreen warning.
+2. Connect the keyboard with a cable and select USB with **Fn + Tab → Esc**.
+3. Install the firmware as described below. Without it the factory effects and remapping work, custom colors and animations do not.
 
-## Прошивка
+The app starts in the language of your Windows if it knows it, otherwise in English. You can change it in the settings.
 
-В репозитории нет прошивки Wobkey. Здесь лежит только наше дополнение, а заводской образ программа берёт из официального файла.
+## Firmware
 
-1. Открой на [сайте Wobkey](https://www.wobkey.com/pages/rainy_75_support) раздел прошивок и скачай RGB Firmware для Standard/Pro. Запускать его не нужно.
-2. В программе открой «Настройки» → «Прошивка» → «Выбрать файл…» и укажи скачанный файл.
-3. Включи согласие с риском, нажми «Rainy Studio V8» и не отключай кабель, пока программа не подтвердит CRC `2f71aaf1`.
+This repository does not contain Wobkey's firmware. It holds only our add-on, and the app takes the factory image from the official file.
 
-Если запись прервётся, клавиатура может перестать работать. Для [восстановления через SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) нужен программатор. Донгл остаётся на своей прошивке.
+1. Open the firmware section on the [Wobkey website](https://www.wobkey.com/pages/rainy_75_support) and download RGB Firmware for Standard/Pro. Do not run it.
+2. In the app open Settings → Firmware → Choose file… and pick the downloaded file.
+3. Accept the risk, click Rainy Studio V8 and keep the cable connected until the app confirms CRC `2f71aaf1`.
 
-**Вернуть заводскую:** там же нажми «Заводская V0111», её CRC `85e44b00`. То же самое из исходников:
+An interrupted update can disable the keyboard. [Recovery over SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) needs a hardware programmer. The receiver keeps its own firmware.
+
+**Back to the factory firmware:** click Factory V0111 on the same page, its CRC is `85e44b00`. The same from source:
 
 ```powershell
 python src/firmware/update.py --source "RGB Firmware 20240121 (Standard Pro Versions).exe" --install stock
 ```
 
-## Если что-то не работает
+## If something does not work
 
-Ошибки и обрывы связи программа пишет в `errors.log`. Открыть папку с ним можно в «Настройки» → «Общие» → «Журнал ошибок». Приложи файл к сообщению о проблеме и напиши версию программы, она указана в настройках слева внизу. Нажатий в журнале нет, путь к твоей папке пользователя из него вырезан.
+The app writes errors and lost connections to `errors.log`. Open its folder in Settings → General → Error log. Attach the file to your report and mention the app version, shown at the bottom left of the settings. The log contains no key presses, and the path to your user folder is cut out.
 
-## Данные и приватность
+## Data and privacy
 
-Программа не выходит в интернет. Настройки и журнал ошибок лежат в `%LOCALAPPDATA%\RainyStudio`. Они остаются там и после удаления программы, вместе с копией раскладки клавиатуры. Нажатия она опрашивает только для анимаций и гашения подсветки, нигде не записывает и никуда не передаёт. Звук для эквалайзера тоже обрабатывается на месте.
+The app does not use the internet. Settings and the error log are stored in `%LOCALAPPDATA%\RainyStudio`. They stay there after the app is removed, together with the backup of the key layout. Key presses are polled only for animations and for switching the lights off, and are never recorded or sent anywhere. Sound for the equalizer is processed locally too.
 
-## Сборка из исходников
+## Building from source
 
-Нужен Python 3.14.
+You need Python 3.14.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r packaging/requirements-dev.txt
-python src/studio.py                              # запуск
-python -m unittest                                # тесты, клавиатура не нужна
-python tests/verify.py                            # проверка прошивки в эмуляторе RISC-V
+python src/studio.py                              # run
+python -m unittest                                # tests, no keyboard needed
+python tests/verify.py                            # firmware check in a RISC-V emulator
 pyinstaller packaging/RainyStudio.spec            # dist/RainyStudio.exe
-python packaging/release.py                       # установщик, архив и их хеши в dist
+python packaging/release.py                       # installer, archive and their hashes in dist
 ```
 
-Для установщика нужен [Inno Setup 7](https://jrsoftware.org/isdl.php).
+The installer needs [Inno Setup 7](https://jrsoftware.org/isdl.php).
 
-Тестам и проверке прошивки нужен заводской образ. Передай официальный файл один раз: `python src/firmware/update.py --source ФАЙЛ`. Без него почти все тесты пропускаются.
+The tests and the firmware check need the factory image. Pass the official file once: `python src/firmware/update.py --source FILE`. Without it most of the tests are skipped.
 
-Код прошивки лежит в `src/firmware/rainy.S` и `src/firmware/mix.c`. Если менялись параметры эффектов в `fx.py`, сначала запусти `python src/firmware/keys.py`. `python src/firmware/build.py` пересобирает патч и печатает хеш, его нужно внести в `src/firmware/update.py`.
+The firmware code is in `src/firmware/rainy.S` and `src/firmware/mix.c`. After changing effect parameters in `fx.py` run `python src/firmware/keys.py` first. `python src/firmware/build.py` rebuilds the patch and prints its hash, which goes into `src/firmware/update.py`.
 
-## Благодарности
+## Credits
 
-- [scholzri/rainy75-zmk](https://github.com/scholzri/rainy75-zmk): описание формата обновления и восстановления.
-- [Nunito](https://github.com/googlefonts/nunito), шрифт интерфейса, SIL OFL 1.1.
-- Ранние версии интерфейса использовали оптику [0kzh/glisse](https://github.com/0kzh/glisse) и [nikdelvin/liquid-glass](https://github.com/nikdelvin/liquid-glass).
+- [scholzri/rainy75-zmk](https://github.com/scholzri/rainy75-zmk): documentation of the update format and recovery.
+- [Nunito](https://github.com/googlefonts/nunito), the interface font, SIL OFL 1.1.
+- Early versions of the interface used the optics of [0kzh/glisse](https://github.com/0kzh/glisse) and [nikdelvin/liquid-glass](https://github.com/nikdelvin/liquid-glass).
 
-Код распространяется по лицензии [MIT](LICENSE). Лицензии библиотек перечислены в [THIRD-PARTY.md](docs/THIRD-PARTY.md).
+The code is released under the [MIT](LICENSE) license. Library licenses are listed in [THIRD-PARTY.md](docs/THIRD-PARTY.md).
