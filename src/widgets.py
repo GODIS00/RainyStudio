@@ -206,9 +206,12 @@ class Keyboard(QWidget):
         overlay = getattr(self, "overlay", None)
         # Keys never hide under a floating panel: leave room for all of it.
         inset = overlay.sizeHint().height() + 8 if overlay is not None else 0
-        self.unit = min((self.width() - 28) / 16.4, (self.height() - inset - 30) / 6.27)
+        # The case and some air around it, or its shadow would end in a hard line.
+        # Above a floating panel the shadow has the panel's room to fade in.
+        self.unit = min((self.width() - 44) / 16.4, (self.height() - inset - (32 if overlay is not None else 42)) / 6.27)
         x = (self.width() - 16.4 * self.unit) / 2
-        y = (self.height() - inset - 6.27 * self.unit) / 2
+        free = self.height() - inset - 6.27 * self.unit - 28
+        y = 13 + free / 2 - min(3, free / 4)
         if overlay is not None:
             ow = min(self.width() - 8, max(600, int(16.4 * self.unit + 24)))
             oh = overlay.sizeHint().height()
@@ -235,10 +238,13 @@ class Keyboard(QWidget):
             # A floating card with a soft drop shadow and a light top rim.
             body = self.case.adjusted(0.5, 0.5, -0.5, -0.5)
             p.setPen(NO_PEN)
+            side = max(0.0, min(14.4, body.left() - 1, self.width() - body.right() - 1))
+            above = max(0.0, min(5.8, body.top() - 1))
+            below = max(0.0, min(18.7, self.height() - body.bottom() - 1))
+            p.setBrush(QColor(0, 0, 0, 14))
             for i in range(6, 0, -1):
-                spread = i * 2.4
-                p.setBrush(QColor(0, 0, 0, 14))
-                p.drawRoundedRect(body.adjusted(-spread, -spread * 0.4, spread, spread * 1.3), 20 + spread, 20 + spread)
+                k = i / 6
+                p.drawRoundedRect(body.adjusted(-side * k, -above * k, side * k, below * k), 20 + side * k, 20 + side * k)
             p.setBrush(QColor("#1f2027"))
             p.setPen(QPen(QColor("#2e2f39"), 1))
             p.drawRoundedRect(body, 20, 20)

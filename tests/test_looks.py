@@ -216,6 +216,20 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(self.submit.call_args.args, ("choose", 0))
             self.assertFalse(w.effects.streaming)
 
+    def test_shadow_is_never_cut(self):
+        from widgets import Keyboard
+        board = Keyboard(["#000000"] * 81)
+        for size in ((930, 385), (700, 380), (1500, 420), (700, 700), (500, 215)):
+            board.resize(*size)
+            board.layout_keys()
+            board.build_layers()
+            image = board.layers.toImage()
+            right, bottom = image.width() - 1, image.height() - 1
+            edge = [image.pixelColor(x, y).alpha() for x in range(0, right, 5) for y in (0, bottom)]
+            edge += [image.pixelColor(x, y).alpha() for y in range(0, bottom, 5) for x in (0, right)]
+            self.assertLessEqual(max(edge), 15, size)  # the faintest ring at most
+            self.assertGreaterEqual(size[1] - board.case.bottom(), 9)
+
     def test_gallery(self):
         taken = []
         window = ready.Gallery(self.w, taken.append)
