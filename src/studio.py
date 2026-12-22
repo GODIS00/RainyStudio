@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QSystemTrayIcon,
@@ -58,7 +57,7 @@ from profiles import (
 )
 import theme
 from glass import paint_shadows, shadow_shapes
-from widgets import Keyboard, NavButton, Picker, SmoothSlider, Thumbnail, logo
+from widgets import Keyboard, NavButton, Picker, SmoothSlider, Strip, Thumbnail, logo
 
 STATE = PROFILE.with_name("studio.json")
 HINTS = {
@@ -645,17 +644,15 @@ class Studio(QWidget):
             button("+  Сохранить", self.save_named, "Сохранить профиль   Ctrl+S", "quiet")
         )
         line.addWidget(button("\ue712", self.profile_menu, "Импорт, экспорт и удаление", "glyph"))
-        self.scroll = QScrollArea()
+        self.scroll = Strip(Thumbnail.WIDTH + 6)
         line.addWidget(button("\ue76b", lambda: self.scroll_by(-1), "Предыдущие профили", "glyph"))
         line.addWidget(button("\ue76c", lambda: self.scroll_by(1), "Следующие профили", "glyph"))
         self.scroll.setFixedHeight(90)
-        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll.setWidgetResizable(True)
         column.addWidget(self.scroll)
 
     def scroll_by(self, step):
-        bar = self.scroll.horizontalScrollBar()
-        bar.setValue(bar.value() + step * (Thumbnail.WIDTH + self.scroll.widget().layout().spacing()))
+        self.scroll.move_by(step * self.scroll.step)
 
     def color_panel(self, middle):
         panel = QFrame()

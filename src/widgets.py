@@ -10,7 +10,9 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
 )
-from PySide6.QtWidgets import QSizePolicy, QLabel, QAbstractButton, QLayout, QPushButton, QSlider, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton, QLabel, QLayout, QPushButton, QScrollArea, QSizePolicy, QSlider, QWidget,
+)
 
 from profiles import KEYS, PRESETS, mix
 from languages import tr
@@ -48,6 +50,40 @@ def key_rects(unit, left, top, gap):
         QRectF(left + x * unit + gap, top + y * unit + gap, w * unit - 2 * gap, unit - 2 * gap)
         for _, x, y, w in KEYS
     ]
+
+
+class Strip(QScrollArea):
+    """A row of cards that the mouse wheel moves sideways, one card a notch."""
+
+    def __init__(self, step):
+        super().__init__()
+        self.step = step
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        bar = self.horizontalScrollBar()
+        self.slide = QVariantAnimation(self, duration=170, easingCurve=QEasingCurve.Type.OutCubic)
+        self.slide.valueChanged.connect(lambda value: bar.setValue(round(value)))
+        bar.sliderPressed.connect(self.slide.stop)
+
+    def move_by(self, distance):
+        bar, slide = self.horizontalScrollBar(), self.slide
+        going = slide.state() == QVariantAnimation.State.Running
+        # Quick turns add up instead of starting over from where the row is now.
+        goal = (slide.endValue() if going else bar.value()) + distance
+        goal = float(min(bar.maximum(), max(bar.minimum(), goal)))
+        slide.stop()
+        slide.setStartValue(float(bar.value()))
+        slide.setEndValue(goal)
+        slide.start()
+
+    def wheelEvent(self, event):
+        exact, turn = event.pixelDelta(), event.angleDelta()
+        event.accept()
+        if not exact.isNull():  # a touchpad: it is smooth already
+            self.slide.stop()
+            bar = self.horizontalScrollBar()
+            bar.setValue(bar.value() - (exact.x() or exact.y()))
+        elif turn.x() or turn.y():
+            self.move_by(-(turn.y() or turn.x()) / 120 * self.step)
 
 
 class Thumbnail(QPushButton):

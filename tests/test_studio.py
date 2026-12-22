@@ -760,6 +760,53 @@ class InterfaceTests(unittest.TestCase):
         finally:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
 
+    def test_wheel_moves_the_profiles(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QWheelEvent
+        from PySide6.QtTest import QTest
+        with patch.object(studio.Connection, "submit"), patch.object(
+            studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
+        ):
+            w = studio.Studio()
+            w.setAttribute(Qt.WA_DontShowOnScreen)
+            w.resize(980, 630)
+            w.show()
+            self.addCleanup(w.close)
+            w.switch(1)
+            QTest.qWait(200)
+            bar = w.scroll.horizontalScrollBar()
+            self.assertGreater(bar.maximum(), 2 * w.scroll.step)
+            bar.setValue(0)
+
+            card = w.scroll.viewport().childAt(40, 30)
+            self.assertIsInstance(card, studio.Thumbnail)
+            spot = QPointF(w.scroll.viewport().mapTo(w, QPoint(40, 30)))
+
+            def turn(angle):
+                # Through the window, as from Windows: the card under the mouse passes it on.
+                QTest.wheelEvent(w.windowHandle(), spot, angle)
+
+            turn(QPoint(0, -120))
+            turn(QPoint(0, -120))
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), 2 * w.scroll.step)
+            cards = w.scroll.widget().findChildren(studio.Thumbnail)
+            self.assertEqual(cards[1].x() - cards[0].x(), w.scroll.step)
+            turn(QPoint(0, 120))
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), w.scroll.step)
+            QApplication.sendEvent(w.scroll.viewport(), QWheelEvent(
+                QPointF(40, 30), QPointF(w.mapToGlobal(spot)), QPoint(0, -10), QPoint(0, -10), Qt.NoButton,
+                Qt.NoModifier, Qt.NoScrollPhase, False))
+            self.assertEqual(bar.value(), w.scroll.step + 10)
+            for _ in range(40):
+                turn(QPoint(0, -120))
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), bar.maximum())
+            w.scroll_by(-1)
+            QTest.qWait(350)
+            self.assertEqual(bar.value(), bar.maximum() - w.scroll.step)
+
     def test_window_controls(self):
         with patch.object(studio.Connection, "submit"), patch.object(
             studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False
