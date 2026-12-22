@@ -358,6 +358,10 @@ class Preferences(QWidget):
         box.setSpacing(9)
         self.device = Device(host)
         box.addWidget(self.device, 1)
+        from updater import Updates
+        section("Обновления", 0xe895)
+        self.updates = Updates(host)
+        box.addWidget(self.updates, 1)
         nav.addStretch()
         device = QLabel("Rainy 75 Pro   /   ANSI")
         device.setObjectName("sub")

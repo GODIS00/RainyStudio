@@ -42,12 +42,30 @@ def installer(iscc):
     return DIST / (NAME + "-setup.exe")
 
 
+def sign(path):
+    """The app installs only what this signature covers. The key never enters the repository;
+    copies that are out there trust this one alone, so it must not get lost."""
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+    import updater
+
+    place = Path(os.environ.get("RAINY_KEY") or Path.home() / ".rainystudio" / "release-key.pem")
+    if not place.exists():
+        raise SystemExit(f"No release key at {place}: the app would refuse this release")
+    data = path.read_bytes()
+    signature = load_pem_private_key(place.read_bytes(), None).sign(data)
+    if not updater.signed(data, signature):
+        raise SystemExit("The key does not match updater.KEY")
+    path.with_name(updater.SIGNATURE).write_text(signature.hex() + "\n", encoding="ascii", newline="\n")
+
+
 def main():
     iscc = compiler()
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN",
                     str(ROOT / "packaging" / "RainyStudio.spec")], cwd=ROOT, check=True)
     lines = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in (installer(iscc), archive())]
     (DIST / "SHA256SUMS.txt").write_text("".join(lines), encoding="ascii", newline="\n")
+    sign(DIST / "SHA256SUMS.txt")
     print("".join(lines), end="")
 
 

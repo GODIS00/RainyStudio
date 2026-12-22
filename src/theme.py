@@ -227,6 +227,8 @@ QSlider {{ }}
 QSlider::groove:horizontal {{ height:6px; background:{HIGHEST}; border-radius:3px; }}
 QSlider::sub-page:horizontal {{ background:{grad}; border-radius:3px; }}
 QSlider::handle:horizontal {{ background:white; width:22px; height:22px; margin:-8px 0; border-radius:11px; }}
+QProgressBar {{ min-height:8px; max-height:8px; background:{HIGHEST}; border:none; border-radius:4px; color:transparent; }}
+QProgressBar::chunk {{ background:{grad}; border-radius:4px; }}
 QCheckBox {{ spacing:7px; color:{TEXT}; font-size:12px; }}
 QCheckBox::indicator {{ width:38px; height:22px; }}
 QCheckBox::indicator:unchecked {{ image:url({sw['off']}); }}

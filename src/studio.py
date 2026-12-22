@@ -246,6 +246,8 @@ class Studio(QWidget):
         self.tray_hint = False
         self.rules = {}
         self.power = POWER_DEFAULTS.copy()
+        self.updates = {"auto": False, "last": 0, "told": ""}
+        self.after_exit = None  # an installer to start when the program has finished
         self.retrying = False
         self.retry_timer = QTimer(self, singleShot=True, interval=3500)
         self.retry_timer.timeout.connect(self.retry)
@@ -769,6 +771,7 @@ class Studio(QWidget):
         self.effects.board.note = tr(reverse.get(note, note))
         self.effects.retranslate()
         self.hotkeys.refresh()
+        page.updates.retranslate()
         self.fn.searched(self.fn.search.text())
         if self.fn.codes:
             self.fn.redraw()
@@ -958,6 +961,10 @@ class Studio(QWidget):
                         if type(v) is type(default) and (type(v) is bool or
                             (10 if key=="interval" else 0 if key.startswith("alert") else 1) <= v <= 100):
                             self.power[key] = v
+                updates = data.get("updates")
+                if isinstance(updates, dict):
+                    self.updates.update({k: v for k, v in updates.items()
+                                         if k in self.updates and type(v) is type(self.updates[k])})
                 rules = data.get("rules")
                 if isinstance(rules, dict):
                     self.rules = {k:v for k,v in rules.items() if k.endswith(".exe") and isinstance(v,str)}
@@ -989,6 +996,7 @@ class Studio(QWidget):
             "last": self.last_frame.hex() if self.last_frame else None,
             "pc": self.effects.export_cfg(), "gradient": self.seed, "flat": True,
             "pc_running": self.running_effect(), "accent_auto": self.seed_auto,
+            "updates": self.updates,
         }
 
     def persist(self):
@@ -1531,7 +1539,8 @@ if __name__ == "__main__":
         )
         sys.exit()
     # The installer looks for this name and asks to close the program first.
-    ctypes.windll.kernel32.CreateMutexW(None, False, "RainyStudio")
+    ctypes.windll.kernel32.CreateMutexW.restype = ctypes.c_void_p
+    running = ctypes.windll.kernel32.CreateMutexW(None, False, "RainyStudio")
     journal.start()
     fresh = not STATE.exists() and not PROFILE.exists()
     window = Studio()
@@ -1545,4 +1554,9 @@ if __name__ == "__main__":
     code = app.exec()
     if window.restart:
         finish_restart(window.restart, guard, set_startup)
+    elif window.after_exit:
+        from updater import launch
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(running))  # or the installer finds us still here
+        guard.unlock()
+        launch(*window.after_exit)
     sys.exit(code)

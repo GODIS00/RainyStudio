@@ -61,7 +61,7 @@ The app writes errors and lost connections to `errors.log`. Open its folder in S
 
 ## Data and privacy
 
-The app does not use the internet. Settings and the error log are stored in `%LOCALAPPDATA%\RainyStudio`. They stay there after the app is removed, together with the backup of the key layout. Key presses are polled only for animations and for switching the lights off, and are never recorded or sent anywhere. Sound for the equalizer is processed locally too.
+The app does not go online on its own. It contacts GitHub only, and only when you click Check for updates or switch on Check once a day in Settings → Updates; the daily check is off by default. It sends nothing about you or the keyboard, though GitHub sees your IP address like any website does. Settings and the error log are stored in `%LOCALAPPDATA%\RainyStudio`. They stay there after the app is removed, together with the backup of the key layout. Key presses are polled only for animations and for switching the lights off, and are never recorded or sent anywhere. Sound for the equalizer is processed locally too.
 
 ## Building from source
 
@@ -75,7 +75,7 @@ python src/studio.py                              # run
 python -m unittest                                # tests, no keyboard needed
 python tests/verify.py                            # firmware check in a RISC-V emulator
 pyinstaller packaging/RainyStudio.spec            # dist/RainyStudio.exe
-python packaging/release.py                       # installer, archive and their hashes in dist
+python packaging/release.py                       # installer, archive, their hashes and signature in dist (needs the author's key)
 ```
 
 The installer needs [Inno Setup 7](https://jrsoftware.org/isdl.php).
