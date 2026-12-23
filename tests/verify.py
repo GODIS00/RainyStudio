@@ -16,7 +16,7 @@ from unicorn.riscv_const import UC_RISCV_REG_A5, UC_RISCV_REG_RA, UC_RISCV_REG_S
 from protocol import request, transaction, transfer
 
 STOCK = update.image('stock')
-IMAGE = update.image('v9') if (update.HERE / update.PATCH).exists() else build(STOCK)
+IMAGE = update.image('v10') if (update.HERE / update.PATCH).exists() else build(STOCK)
 STATE = 0x82468
 EXTRA = 768
 LED = 0x81bdc
@@ -256,7 +256,15 @@ def verify_mix():
              'typing': [{}, dict(flash=False, sat=60)],
              'equalizer': [dict(style=n, bg=10 * n, peaks=n != 2) for n in range(3)] + [dict(style=2, bg=20)],
              'bass': [{}, dict(wave=False, bg=0), dict(gain=9)], 'loudness': [{}, dict(speed=9, gain=8)],
-             'load': [{}, dict(style=1, bg=20)]}
+             'load': [{}, dict(style=1, bg=20)],
+             'garland': [dict(pattern=n, gap=1 + n % 3, bg=8 * n) for n in range(4)],
+             'stained_glass': [{}, dict(count=12, edge=0, speed=9)],
+             'pendulums': [{}, dict(size=9, trail=1, spread=10, speed=9)],
+             'fireflies': [{}, dict(count=16, size=9, bg=20, speed=10)],
+             'muncher': [{}, dict(ghosts=4, dots=30, speed=10)],
+             'gravity': [{}, dict(count=20, hold=1, size=9, bg=20, speed=9)],
+             'lightshow': [{}, dict(gain=9, size=9, fade=9, bg=20)],
+             'kaleidoscope': [{}, dict(rays=7, size=1, spin=False, speed=9)]}
     drawing = ['#%02x%02x%02x' % (i * 3, 255 - i, i * 7 % 256) for i in range(81)]
     colours = ['#ff2040', '#20ff90', '#4060ff', '#ffe010']
     chance = random.Random(7)
@@ -266,8 +274,8 @@ def verify_mix():
             effect = mix.catalog(name)
             extra = {'stops': colours} if effect.palette else {}
             player = Player([layers.layer(name, 100, 0, **params, **extra)], drawing=drawing, live=name in mix.FED)
-            hard = 0
-            for n in range(120):
+            hard, steps = 0, 420 if name == 'muncher' else 120  # there and back again
+            for n in range(steps):
                 if name in mix.FED:
                     beat = 255 if n % 13 < 2 else 60
                     player.ears.hear(bytes([chance.randrange(256) for _ in range(16)]
@@ -278,7 +286,7 @@ def verify_mix():
                 off = [abs(a - b) for a, b in zip(got, want)]
                 # A step edge may fall on the other side for a few keys.
                 hard += sum(x > 6 for x in off)
-            worst[name] = max(worst.get(name, 0), hard / (120 * 243))
+            worst[name] = max(worst.get(name, 0), hard / (steps * 243))
     print('share of channels off by more than 6:', {k: round(v, 5) for k, v in worst.items()})
     assert max(worst.values()) < 0.01, worst
     # Effects with chance: same overall brightness, moving, nothing stuck.
@@ -316,6 +324,8 @@ def verify_mix():
 
     # A running clock: the work is cut into turns, whole frames still come out.
     for names, least in (('solid', 28), ('solid solid', 28), ('bass fire aurora', 25), ('solid ' * 6, 25),
+                         ('hyperjump ink', 25), ('stained_glass gravity', 25), ('fireflies lightshow', 25),
+                         ('city muncher snowfall', 25), ('black_hole kaleidoscope pendulums garland', 25),
                          ('fire splash fireworks life snake aurora', 12)):
         fps, turns, longest = speed([layers.layer(n, 60, 2) for n in names.split()])
         print(f'{names}: {fps:.0f} frames a second, {turns:.0f} turns, longest {longest:.0f} us')
@@ -933,7 +943,7 @@ def verify():
     # Version query.
     board.write(b'\0'+request(29,b'VV'))
     reply = board.read()
-    assert reply[3] == 0xa7 and reply[4] in (0x10, 0x11) and reply[12] == 9
+    assert reply[3] == 0xa7 and reply[4] in (0x10, 0x11) and reply[12] == 10
     for level in (0,5,20,73,100,255):
         for power, pin in ((0,0),(1,0),(1,1)):
             board.cpu.mem_write(0x8090c,bytes([level]))

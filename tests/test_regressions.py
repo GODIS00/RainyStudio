@@ -19,6 +19,7 @@ import languages
 languages.select_language(0)
 
 import configs
+import device
 import fx
 import journal
 import layers
@@ -273,7 +274,7 @@ class LaunchTests(unittest.TestCase):
 
 class JournalTests(unittest.TestCase):
     def test_the_log_tells_the_firmwares_apart(self):
-        job = preferences.Flash(None, "v9", b"")
+        job = preferences.Flash(None, "v10", b"")
         with patch.object(update, "update"), patch.object(update, "image", return_value=bytes.fromhex("ff03cb2e")), \
                 self.assertLogs(journal.LOG, "INFO") as log:
             job.run()
@@ -357,18 +358,18 @@ class WindowTests(unittest.TestCase):
         with patch.object(self.w.transfer, "warn") as warn, patch.object(configs.QMessageBox, "exec") as ask:
             self.w.transfer.ready((tuple(fn), tuple(base)))
         ask.assert_not_called()
-        self.assertIn("V9", str(warn.call_args.args[0]))
+        self.assertIn("V10", str(warn.call_args.args[0]))
         self.assertFalse(self.w.transfer.writing)
 
-    def test_the_first_v9_is_told_about_the_update(self):
+    def test_v9_is_told_about_the_update(self):
         page = self.w.settings_page.device
         self.w.received("probe", None, ("USB", False, False), None)
         link = protocol.LINK
-        link.streamer.version = 9
         self.addCleanup(setattr, link.streamer, "version", 0)
         self.addCleanup(setattr, link, "minor", 0)
-        for minor, text in ((0, "Rainy Studio V9  ·  в настройках есть V9.2"), (2, "Rainy Studio V9.2")):
-            link.minor = minor
+        for version, minor, text in ((9, 0, "Rainy Studio V9  ·  в настройках есть V10"),
+                                     (9, 2, "Rainy Studio V9.2  ·  в настройках есть V10"), (10, 0, "Rainy Studio V10")):
+            link.streamer.version, link.minor = version, minor
             page.refresh()
             self.assertEqual(page.values["firmware"].text(), text)
 
@@ -400,7 +401,10 @@ class ImageTests(unittest.TestCase):
     def test_every_published_image_may_be_updated(self):
         for crc in ("85e44b00", "913041d0", "63c4a95c"):
             self.assertIn(crc, update.KNOWN)
-        self.assertEqual(sum(name == "v9" for name in update.KNOWN.values()), 1)
+        self.assertEqual(update.KNOWN["2ecb03ff"], "v9-2")
+        self.assertEqual(sum(name == "v10" for name in update.KNOWN.values()), 1)
+        self.assertEqual({device.firmware_name(crc) for crc, name in update.KNOWN.items() if name in ("v10", "v9-2")},
+                         {"Rainy Studio V10", "Rainy Studio V9.2"})
 
 
 if __name__ == "__main__":

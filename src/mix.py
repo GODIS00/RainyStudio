@@ -10,8 +10,11 @@ import layers
 EFFECTS = ("solid", "gradient", "helix", "shallows", "rainbow", "breath", "aurora", "plasma", "spiral",
            "radar", "scanner", "heart", "strobe", "police", "fire", "matrix", "ripples", "stars", "confetti",
            "comets", "fireworks", "lava", "bounce", "snake", "life", "glitch", "split_beam", "splash",
-           "trail", "cross", "heatmap", "typing", "equalizer", "bass", "loudness", "load")
-SOUND = ("equalizer", "bass", "loudness")
+           "trail", "cross", "heatmap", "typing", "equalizer", "bass", "loudness", "load",
+           "garland", "city", "hyperjump", "stained_glass", "ink", "pendulums", "fireflies", "muncher",
+           "gravity", "lightshow", "black_hole", "kaleidoscope", "snowfall")
+V10 = EFFECTS[EFFECTS.index("garland"):]  # firmware V8 and V9 do not know these
+SOUND = ("equalizer", "bass", "loudness", "lightshow")
 FED = (*SOUND, "load")  # the keyboard draws them from levels the PC sends
 
 
@@ -21,6 +24,11 @@ def catalog(name):
 
 def live(items):
     return [i for i in items if i["enabled"] and i["opacity"] and i["keys"]]
+
+
+def needs(items):
+    """The firmware version that draws all visible layers by itself."""
+    return 10 if any(i["effect"] in V10 for i in live(items)) else 8
 
 
 def missing(items):

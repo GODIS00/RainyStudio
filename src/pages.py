@@ -329,6 +329,7 @@ class Effects(QWidget):
         self.host = host
         self.streaming = False
         self.locked = False  # factory firmware: only its own effects
+        self.old = False  # ours, but without the effects of V10
         self.steered = None  # what the keyboard draws now: (mix, brightness)
         self.steered_at = 0.0
         self.dirty = False
@@ -514,34 +515,46 @@ class Effects(QWidget):
         if mode in self.rows:
             self.list.setCurrentRow(self.rows[mode])
 
-    def lock(self, locked):
-        """Factory firmware shows its own effects only. What needs ours is grey."""
-        if locked == self.locked:
+    def barred(self, data):
+        """Does the row need a newer firmware than the keyboard has?"""
+        if not isinstance(data, (tuple, list)):
+            return False
+        return self.locked or (self.old and data[1] >= 0 and fx.EFFECTS[data[1]].id in mix.V10)
+
+    def lock(self, locked, old=False):
+        """Factory firmware shows its own effects only, and before V10 ours lacks the
+        latest ones. What the keyboard cannot do is grey."""
+        if (locked, old) == (self.locked, self.old):
             return
-        self.locked = locked
-        if locked:
-            if self.streaming:
-                self.host.resume_effect = self.host.running_effect()
-                self.stop()
-            if self.pc_kind() is not None:
-                self.syncing = True
-                self.select_mode(1)
-                self.syncing = False
-                self.host.connection.submit("settings")  # which one it really is
-        tip = tr("Нужна прошивка Rainy Studio") if locked else ""
-        for data, row in self.rows.items():
-            if isinstance(data, tuple):
-                item = self.list.item(row)
-                item.setFlags(Qt.ItemFlag.NoItemFlags if locked else
-                              Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
-                item.setData(Qt.ItemDataRole.ForegroundRole, theme.color("locked") if locked else None)
-                item.setToolTip(tip)
-        self.builder.setEnabled(not locked)
-        self.builder.setToolTip(tip)
+        opened = (self.locked and not locked) or (self.old and not old)
+        self.locked, self.old = locked, old
+        barred = self.barred(self.data())
+        if self.streaming and (locked or barred):
+            self.host.resume_effect = self.host.running_effect()
+            self.stop()
+        if barred:
+            self.syncing = True
+            self.select_mode(1)
+            self.syncing = False
+            self.host.connection.submit("settings")  # which one it really is
+        self.bar_rows()
         self.get.setVisible(locked)
         self.refresh()
-        if not locked and self.host.resume_effect and not self.host.retrying:
+        if opened and self.host.resume_effect and not self.host.retrying:
             QTimer.singleShot(0, self.host.resume)
+
+    def bar_rows(self):
+        tip = tr("Нужна прошивка Rainy Studio" if self.locked else "Нужна прошивка V10. Она есть в настройках.")
+        for data, row in self.rows.items():
+            if isinstance(data, tuple):
+                item, barred = self.list.item(row), self.barred(data)
+                item.setFlags(Qt.ItemFlag.NoItemFlags if barred else
+                              Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
+                item.setData(Qt.ItemDataRole.ForegroundRole, theme.color("locked") if barred else None)
+                item.setToolTip(tip if barred else "")
+        self.builder.setEnabled(not self.locked)
+        self.builder.setToolTip(tip if self.locked else "")
+        self.layers.bar_effects()
 
     def restyle(self):
         """The rows that carry a colour of their own, after a change of the look."""
@@ -550,7 +563,7 @@ class Effects(QWidget):
             data = item.data(Qt.ItemDataRole.UserRole)
             if data is None:
                 item.setForeground(theme.color("faint"))
-            elif self.locked and isinstance(data, tuple):
+            elif self.barred(data):
                 item.setForeground(theme.color("locked"))
         self.layers.dim()
 
@@ -770,7 +783,7 @@ class Effects(QWidget):
         else:
             effect = fx.EFFECTS[kind]
             items = [layers.layer(effect.id, 100, 0, **self.values(effect))]
-        return items if mix.live(items) else None
+        return items if mix.live(items) and protocol.LINK.streamer.version >= mix.needs(items) else None
 
     def steer(self, items):
         """Tells the keyboard what changed, the levels an effect listens to, or
@@ -863,10 +876,8 @@ class Effects(QWidget):
         return card
 
     def retranslate(self):
-        if self.locked:  # the hints of the grey rows
-            self.lock(False)
-            self.lock(True)
         self.layers.retranslate()
+        self.bar_rows()  # the hints of the grey ones
         self.layer_view(self.pc_kind()==-1 and not self.layers.isHidden())
         for row in range(self.list.count()):
             item = self.list.item(row)
@@ -1546,7 +1557,7 @@ class KeysPage(QWidget):
         old = self.codes[self.layer][target]
         default = self.default(self.layer, target)
         if value in MIXES and protocol.LINK.streamer.version < 9:
-            self.host.notify("Нужна прошивка V9. Она есть в настройках.")
+            self.host.notify("Нужна прошивка V10. Она есть в настройках.")
             return
         if not allowed(self.layer, target, value, default):
             self.host.notify("Клавишу Fn переназначить нельзя: без неё пропадёт слой Fn")

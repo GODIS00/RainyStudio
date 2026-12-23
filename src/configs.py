@@ -196,7 +196,7 @@ class Transfer:
             if protocol.LINK.streamer.version < 9 and any(
                     code in native.MIXES and code != snapshot[1 - layer][i]
                     for layer in (0, 1) for i, code in enumerate(target["layers"][layer])):
-                raise ValueError("Нужна прошивка V9. Она есть в настройках.")
+                raise ValueError("Нужна прошивка V10. Она есть в настройках.")
             dlg = QMessageBox(self.host)
             dlg.setTextFormat(Qt.PlainText)
             dlg.setWindowTitle(tr("Импорт"))

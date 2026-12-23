@@ -219,7 +219,7 @@ read_frame:
     lw t3, CHECKED(t0)
     lw t4, mix_sum
     bne t3, t4, 1f
-    li t2, 9
+    li t2, 10
 1:
     sb t2, 12(s1)
     j ack

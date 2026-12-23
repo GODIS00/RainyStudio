@@ -161,7 +161,7 @@ class StreamingTests(unittest.TestCase):
             with self.assertRaises(protocol.LinkError):
                 link.run("keep_mix", blob)
             link.streamer.version = protocol.version(board)
-            self.assertEqual(link.streamer.version, 9)
+            self.assertEqual(link.streamer.version, 10)
             frame = bytes(range(243))
             link.run("animate", frame)
             self.assertEqual(shown(), scale(frame, 9))
@@ -421,7 +421,7 @@ class InterfaceTests(unittest.TestCase):
         import fx
         import mix
         self.enterContext(patch.object(studio.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False))
-        self.enterContext(patch.object(protocol.LINK.streamer, "version", 8, create=True))
+        self.enterContext(patch.object(protocol.LINK.streamer, "version", 10, create=True))
         with patch.object(studio.Connection, "submit") as submit:
             w = studio.Studio()
             w.setAttribute(Qt.WA_DontShowOnScreen)

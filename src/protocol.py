@@ -731,7 +731,7 @@ class Link:
     def keep_mix(self, blob, slot=0):
         """Writes the constructor's mix into the keyboard and lets it play there."""
         if slot and self.streamer.version < 9:
-            raise LinkError("Нужна прошивка V9. Она есть в настройках.")
+            raise LinkError("Нужна прошивка V10. Она есть в настройках.")
         if self.streamer.version < 7:
             raise LinkError("Для записи микса нужна прошивка V7 или новее.")
         self.carrier(keep=True)
@@ -879,7 +879,7 @@ class Link:
             return label, False, True
         if action in ("slots", "choose", "idle", "mix_keys"):
             if self.streamer.version < 9:
-                raise LinkError("Нужна прошивка V9. Она есть в настройках.")
+                raise LinkError("Нужна прошивка V10. Она есть в настройках.")
             if action == "slots":
                 return label, active, self.slots()
             if action == "choose":

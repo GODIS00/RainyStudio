@@ -233,6 +233,17 @@ class LayerPanel(QWidget):
         self.blend.addItems([tr(m) for m in layers.MODES])
         self.rebuild()
 
+    def barred(self,effect):
+        """Is it one the firmware in the keyboard does not know yet?"""
+        return self.owner.old and effect in onboard.V10
+
+    def bar_effects(self):
+        for n in range(self.effect.count()):
+            barred = self.barred(self.effect.itemData(n))
+            item = self.effect.model().item(n)
+            item.setEnabled(not barred)
+            item.setToolTip(tr("Нужна прошивка V10. Она есть в настройках.") if barred else "")
+
     def rebuild(self):
         with QSignalBlocker(self.list):
             self.list.clear()
@@ -382,7 +393,8 @@ class LayerPanel(QWidget):
             part = menu.addMenu(tr(group))
             for effect in fx.EFFECTS:
                 if effect.group==group:
-                    part.addAction(tr(effect.name),lambda checked=False,key=effect.id:self.insert(False,key))
+                    part.addAction(tr(effect.name),lambda checked=False,key=effect.id:self.insert(False,key)
+                                   ).setEnabled(not self.barred(effect.id))
         menu.exec(self.plus.mapToGlobal(self.plus.rect().topLeft()))
         menu.deleteLater()
 
@@ -443,6 +455,9 @@ class LayerPanel(QWidget):
         """The mix for the keyboard, None when there is nothing to store."""
         host = self.owner.host
         items = self.mix.items
+        if self.owner.old and onboard.needs([i for i in items if i["effect"] not in onboard.FED])>=10:
+            QMessageBox.information(self,tr("Записать в клавиатуру"),tr("Нужна прошивка V10. Она есть в настройках."))
+            return None
         blob = onboard.pack(items,host.board.colors)
         lost = ", ".join(tr(n) for n in dict.fromkeys(onboard.missing(items)))
         if blob is None:

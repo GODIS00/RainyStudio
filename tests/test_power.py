@@ -300,7 +300,8 @@ class Turns(unittest.TestCase):
 class Build(unittest.TestCase):
     def test_tells_its_revision(self):
         """V9 and V9.1 answer 0 here, so the app can offer the update."""
-        self.assertEqual(emu.ask(Board(), 31)[30], 2)
+        reply = emu.ask(Board(), 31)
+        self.assertEqual((reply[20], reply[30]), (10, 0))
 
 
 if __name__ == "__main__":

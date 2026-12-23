@@ -154,7 +154,7 @@ class WindowTests(unittest.TestCase):
             self.assertTrue(a.install.isEnabled())
             with patch.object(a.settings, "prepare") as prepare:
                 a.install.click()
-            prepare.assert_called_once_with("v9")
+            prepare.assert_called_once_with("v10")
             self.assertFalse(a.risk.isChecked())
             self.assertTrue(a.settings.risk.isChecked())
             self.answer("USB", False, 8)
@@ -188,7 +188,7 @@ class WindowTests(unittest.TestCase):
         info = dict(port="USB", version=8, crc="1f947630", times=[1.0, 2.0, 9.0], lost=1)
         self.w.received("inspect", None, ("USB", False, info), None)
         shown = {key: value.text() for key, value in page.values.items()}
-        self.assertEqual(shown["firmware"], "Rainy Studio V8.1  ·  в настройках есть V9.2")
+        self.assertEqual(shown["firmware"], "Rainy Studio V8.1  ·  в настройках есть V10")
         self.assertEqual((shown["delay"], shown["lost"]), ("2 / 9 ms", "1 / 4"))
         self.w.received("probe", None, None, "gone")
         page.refresh()

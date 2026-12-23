@@ -1345,6 +1345,486 @@ class Load(Effect):
         return out
 
 
+# ---- added with firmware V10 ---------------------------------------------------------
+# Place of every key on one wire that runs to and fro through the rows.
+WIRE = [0] * N
+for _r in range(ROWS):
+    _row = [i for i in range(N) if ROW[i] == _r]
+    for _i, _k in zip(_row, reversed(_row) if _r % 2 else _row):
+        WIRE[_i] = _k
+
+
+def clamp(v):
+    return 0.0 if v < 0 else 1.0 if v > 1 else v
+
+
+def wave(turns):
+    return math.sin(TAU * turns)
+
+
+def wander(u, n):
+    """Where light n strolls at the time u: slow loops that never quite repeat."""
+    a, b, d = n * 0.618034 % 1, n * 0.754878 % 1, n * 0.56984 % 1
+    return (MIDX + 5.2 * wave(u * (0.03 + 0.03 * a) + b) + 2.6 * wave(u * (0.07 + 0.04 * d) + a),
+            MIDY + 1.8 * wave(u * (0.05 + 0.04 * b) + d) + wave(u * (0.11 + 0.05 * a) + b))
+
+
+class Garland(Effect):
+    id, name, group = "garland", "Гирлянда", LIVE
+    desc = "Новогодние лампочки бегут, переливаются или мигают через одну."
+    palette = ["#ff2020", "#ffb000", "#20e040", "#2070ff", "#ff30c0"]
+    params = [
+        P("pattern", "Рисунок", "choice", 0, options=["Бегущие огни", "Переливы", "Через одну", "По цветам"]),
+        speed(), P("gap", "Шаг лампочек", "slider", 1, 1, 4), background(8),
+    ]
+
+    def render(self, c):
+        pattern, gap, bg, n = c.p["pattern"], c.p["gap"], c.p["bg"] / 100, len(c.stops)
+        swap = 2 * wave(c.u * 0.5)
+        turn = c.u * 0.8 % n
+        out = []
+        for k in WIRE:
+            if k % gap:
+                out.append(BLACK)
+                continue
+            k //= gap
+            if pattern == 0:
+                b = (0.5 + 0.5 * wave(k % 3 / 3 - c.u * 0.9)) ** 2
+            elif pattern == 1:
+                b = 0.5 + 0.5 * wave(c.u * 0.3 + k * 0.6180339)
+            elif pattern == 2:
+                b = clamp(0.5 + (-swap if k % 2 else swap))
+            else:
+                d = (turn - k % n) % n
+                b = max(0.0, 1 - min(d, n - d))
+            out.append(mul(c.stops[k % n], bg + (1 - bg) * b))
+        return out
+
+
+class City(Effect):
+    id, name, group = "city", "Ночной город", LIVE
+    desc = "Клавиши как окна: загораются и гаснут, а по нижнему ряду едут машины."
+    palette = ["#ffb347", "#ffe0a0", "#7fb8ff"]
+    params = [speed(4), P("lit", "Окна", "slider", 6, 1, 10), P("cars", "Машины", "slider", 5, 0, 10), background(5)]
+    # Floors of the houses, column by column. Above them is the sky, below runs the road.
+    FLOORS = (3, 3, 5, 5, 4, 2, 2, 4, 4, 5, 3, 3, 1, 4, 4, 5, 5)
+    SKY, FRONT, REAR = (40, 70, 255), (255, 240, 200), (255, 20, 10)
+
+    def reset(self):
+        super().reset()
+        self.on = None
+        self.shade = [0] * N
+        self.cars = []
+
+    def window(self, i):
+        return 0 < ROWS - 1 - ROW[i] <= self.FLOORS[int(CX[i])]
+
+    def render(self, c):
+        p, s = c.p, c.p["speed"] / 5
+        share = 0.15 + 0.075 * p["lit"]
+        first = self.on is None
+        if first:
+            self.on = [False] * N
+        k = 1 - decay(c.dt, 0.25)
+        for i in range(N):
+            if not self.window(i):
+                continue
+            if first or random.random() < c.dt * s * 0.15:
+                self.on[i] = random.random() < share
+                if self.on[i]:
+                    self.shade[i] = random.randrange(len(c.stops))
+            self.buf[i] = mix(self.buf[i], c.stops[self.shade[i]] if self.on[i] else BLACK, k)
+        if random.random() < c.dt * s * p["cars"] * 0.14 and len(self.cars) < 8:
+            d = random.choice((-1, 1))
+            self.cars.append([-2.5 if d > 0 else WIDTH + 2.5, d, random.uniform(3.5, 6.5)])
+        for car in self.cars:
+            car[0] += c.dt * s * car[1] * car[2]
+        self.cars = [car for car in self.cars if -3 < car[0] < WIDTH + 3]
+        sky = mul(self.SKY, p["bg"] / 100)
+        out = []
+        for i in range(N):
+            if self.window(i):
+                out.append(self.buf[i])
+                continue
+            col = sky
+            if ROW[i] == ROWS - 1:
+                for x, d, _ in self.cars:
+                    ahead = (CX[i] - x) * d
+                    beam = max(0.0, 1 - ahead / 2.5) * 0.25 if ahead > 0 else 0.0
+                    col = brighter(col, mul(self.FRONT, max(beam, math.exp(-((ahead / 0.7) ** 2)))))
+                    col = brighter(col, mul(self.REAR, 0.8 * math.exp(-(((ahead + 1.4) / 0.6) ** 2))))
+            out.append(col)
+        return out
+
+
+class Hyperjump(Effect):
+    id, name, group = "hyperjump", "Гиперпрыжок", LIVE
+    desc = "Звёзды летят из центра навстречу и вытягиваются в полосы."
+    palette = ["#ffffff", "#9fd8ff", "#7d7bff"]
+    params = [speed(), density(6), trail(5)]
+
+    def reset(self):
+        super().reset()
+        self.stars = [self.star(random.random()) for _ in range(24)]
+
+    @staticmethod
+    def star(way):
+        a = random.uniform(0, TAU)
+        x, y = 2 * math.cos(a), math.sin(a)  # the keyboard is wide, so more of them fly sideways
+        r = math.hypot(x, y)
+        return [way, random.uniform(0.6, 1.4), x / r, y / r, random.randrange(720720)]
+
+    def render(self, c):
+        p, step = c.p, c.dt * c.p["speed"] / 5 * 0.45
+        count, length = 4 + 2 * p["density"], 0.06 + 0.03 * p["trail"]
+        out = [BLACK] * N
+        for n in range(count):
+            star = self.stars[n]
+            star[0] += step * star[1]
+            if star[0] >= 1:
+                star = self.stars[n] = self.star(0.0)
+            way, _, x, y, shade = star
+            head = 10.5 * way * way
+            tail = 10.5 * max(0.0, way - length) ** 2
+            light, col = min(1.0, way * 2.5), c.stops[shade % len(c.stops)]
+            for i in range(N):
+                along = DX[i] * x + DY[i] * y
+                off = abs(DX[i] * y - DY[i] * x)
+                if off < 0.75 and tail - 0.5 < along < head + 0.5:
+                    b = light * min(1.0, 1.6 * (1 - off / 0.75)) * min(1.0, head + 0.5 - along)
+                    b *= 0.25 + 0.75 * clamp((along - tail) / (head - tail + 0.01))
+                    out[i] = brighter(out[i], mul(col, b))
+        return out
+
+
+class StainedGlass(Effect):
+    id, name = "stained_glass", "Витраж"
+    desc = "Цветные стёкла медленно двигаются и меняют форму."
+    palette = ["#ff1e3c", "#ffb400", "#00b45a", "#0064ff", "#a01eff"]
+    params = [speed(4), P("count", "Стёкла", "slider", 7, 3, 12), P("edge", "Контур", "slider", 4, 0, 10)]
+
+    def render(self, c):
+        u, edge = c.u, c.p["edge"] * 0.13
+        panes = []
+        for n in range(c.p["count"]):
+            a, b = n * 0.618034 % 1, n * 0.754878 % 1
+            panes.append((MIDX + 7.6 * wave(u * (0.04 + 0.025 * a) + b), MIDY + 2.9 * wave(u * (0.06 + 0.03 * b) + a),
+                          mul(c.stops[n % len(c.stops)], 0.72 + 0.28 * wave(u * 0.11 + n * 0.37))))
+        out = []
+        for i in range(N):
+            near = far = 1e9
+            col = BLACK
+            for x, y, shade in panes:
+                d = math.hypot(CX[i] - x, (CY[i] - y) * 1.2)
+                if d < near:
+                    near, far, col = d, near, shade
+                elif d < far:
+                    far = d
+            out.append(mul(col, 0.08 + 0.92 * min(1.0, (far - near) / edge) if edge else 1.0))
+        return out
+
+
+class Ink(Effect):
+    id, name, group = "ink", "Чернила в воде", LIVE
+    desc = "Капли цвета расплываются, закручиваются и смешиваются."
+    palette = ["#2b5cff", "#ff2b8a", "#8a2bff", "#00c8c8"]
+    params = [speed(4), density(5), size(5, "Размер капель"), background(4)]
+
+    def reset(self):
+        super().reset()
+        self.drops = []
+
+    def render(self, c):
+        p, s, u = c.p, c.p["speed"] / 5, c.u
+        if (random.random() < c.dt * s * p["density"] * 0.2 or not self.drops) and len(self.drops) < 12:
+            self.drops.append([random.uniform(0, WIDTH), random.uniform(0, HEIGHT), 0.0, random.choice(c.stops)])
+        for d in self.drops:
+            d[2] += c.dt * s * 0.14
+        self.drops = [d for d in self.drops if d[2] < 1]
+        spread = 0.9 + 0.35 * p["size"]
+        drops = [(x, y, 1 / (0.5 + spread * math.sqrt(age)), min(1.0, age * 10) * (1 - age * age), col)
+                 for x, y, age, col in self.drops]
+        water = mul(c.stops[-1], p["bg"] / 100)
+        out = []
+        for i in range(N):
+            x = CX[i] + 0.8 * math.sin(CY[i] * 0.9 + u * 0.7)
+            y = CY[i] + 0.5 * math.sin(CX[i] * 0.55 - u * 0.5)
+            col, total = BLACK, 0.0
+            for dx, dy, k, light, shade in drops:
+                b = light * math.exp(-(((x - dx) ** 2 + (y - dy) ** 2) * k * k))
+                col, total = add(col, mul(shade, b)), total + b
+            out.append(add(water, mul(col, 1 / max(1.0, total))))
+        return out
+
+
+class Pendulums(Effect):
+    id, name = "pendulums", "Маятники"
+    desc = "Столбцы качаются с разной скоростью: то складываются в узор, то рассыпаются."
+    palette = ["#00e5ff", "#7b2fff", "#ff2bd6", "#ffb03a"]
+    params = [speed(), size(4, "Толщина"), trail(4), P("spread", "Разбег", "slider", 5, 1, 10)]
+
+    def render(self, c):
+        p = c.p
+        k, width = decay(c.dt, 0.02 + 0.05 * p["trail"]), 0.45 + 0.07 * p["size"]
+        bobs = [MIDY + 2.6 * wave(c.u * (1 / 3 + n * p["spread"] / 300)) for n in range(COLS)]
+        for i in range(N):
+            n = int(CX[i])
+            glow = math.exp(-(((CY[i] - bobs[n]) / width) ** 2))
+            self.buf[i] = brighter(mul(self.buf[i], k), mul(pal(c.stops, n / (COLS - 1), False), glow))
+        return list(self.buf)
+
+
+class Fireflies(Effect):
+    id, name, group = "fireflies", "Светлячки", LIVE
+    desc = "Тёплые огоньки плавают в темноте и время от времени мигают вместе."
+    palette = ["#d8ff3c", "#ffd23c", "#7dff6a"]
+    params = [speed(4), P("count", "Светлячки", "slider", 9, 2, 16), size(4, "Свечение"), background(2)]
+
+    def render(self, c):
+        u, width = c.u, 0.55 + 0.09 * c.p["size"]
+        apart = 1 - clamp(1.8 * wave(u * 0.03) - 0.4)
+        flies = []
+        for n in range(c.p["count"]):
+            b = (0.5 + 0.5 * wave(u * 0.4 + (n * 0.618034 % 1) * apart)) ** 2
+            flies.append((*wander(u, n), mul(c.stops[n % len(c.stops)], 0.08 + 0.92 * b)))
+        night = mul(c.stops[-1], c.p["bg"] / 100)
+        out = []
+        for i in range(N):
+            col = night
+            for x, y, shade in flies:
+                d = ((CX[i] - x) ** 2 + (CY[i] - y) ** 2) / width ** 2
+                if d < 9:
+                    col = brighter(col, mul(shade, math.exp(-d)))
+            out.append(col)
+        return out
+
+
+class Muncher(Effect):
+    id, name, group = "muncher", "Обжора", LIVE
+    desc = "Обжора ест точки по рядам, за ним гонятся призраки. В конце он гонится за ними."
+    palette = ["#ffe600", "#ffb9a0"]
+    params = [speed(), P("ghosts", "Призраки", "slider", 3, 0, 4),
+              P("dots", "Яркость точек", "slider", 12, 2, 40, unit="%")]
+    GHOSTS = [(255, 30, 30), (255, 90, 200), (0, 220, 255), (255, 140, 20)]
+    THERE, LAP = N + 2, 2 * N + 5  # steps to the end of the wire, there and back
+
+    def reset(self):
+        super().reset()
+        self.at = 0.0
+
+    def render(self, c):
+        self.at += c.dt * 9 * c.p["speed"] / 5
+        if self.at >= self.LAP:
+            self.at -= self.LAP
+        back = self.at - self.THERE
+        chase = back >= 0  # the big dot is eaten, now he is the hunter
+        me = N + 1 - back if chase else self.at - 1
+        ghosts = []
+        for g in range(c.p["ghosts"]):
+            if not chase:
+                ghosts.append((me - 4 - 2.5 * g, self.GHOSTS[g]))
+            elif me > (at := N - 3 - 2.5 * g - 0.55 * back) + 0.5:
+                ghosts.append((at, (40, 70, 255) if int(back) % 2 else (170, 190, 255)))
+        dot = mul(c.stops[-1], c.p["dots"] / 100)
+        big = mul(c.stops[-1], 0.6 + 0.4 * wave(self.at * 0.25))
+        body = mul(c.stops[0], 0.75 + 0.25 * wave(self.at * 0.5))
+        out = []
+        for k in WIRE:
+            col = (big if k == N - 1 and not chase else dot) if k > me + 0.5 else BLACK
+            for at, shade in ghosts:
+                col = brighter(col, mul(shade, max(0.0, 1 - abs(k - at))))
+            out.append(brighter(col, mul(body, max(0.0, 1 - abs(k - me)))))
+        return out
+
+
+class BlackHole(Effect):
+    id, name, group = "black_hole", "Чёрная дыра", LIVE
+    desc = "Свет закручивается вокруг тёмного центра и падает в него."
+    palette = ["#fff3c8", "#ff9a1f", "#ff2b5e", "#5a1eff"]
+    params = [speed(4), size(4, "Размер дыры"), P("arms", "Рукава", "slider", 2, 1, 5),
+              P("matter", "Вещество", "slider", 5, 0, 10)]
+
+    def reset(self):
+        super().reset()
+        self.matter = [[random.uniform(2, MAXR + 2), random.random()] for _ in range(10)]
+
+    def render(self, c):
+        p, step = c.p, c.dt * c.p["speed"] / 5
+        hole = 0.7 + 0.15 * p["size"]
+        lumps = []
+        for m in self.matter[: p["matter"]]:
+            m[0] -= step * (0.8 + 4 / (m[0] + 0.5))
+            m[1] -= step * 1.2 / (m[0] + 0.5)
+            if m[0] < hole:
+                m[:] = random.uniform(MAXR, MAXR + 3), random.random()
+            lumps.append((m[0] * math.cos(TAU * m[1]), m[0] * math.sin(TAU * m[1])))
+        out = []
+        for i in range(N):
+            r = RAD[i]
+            arm = (0.5 + 0.5 * wave(ANG[i] / TAU * p["arms"] + 0.018 * r * r + c.u * 0.35)) ** 2
+            b = max((0.12 + 0.88 * arm) * (1 - 0.75 * r / MAXR), math.exp(-(((r - hole - 0.5) / 0.45) ** 2)))
+            edge = clamp((r - hole + 0.3) / 0.6)
+            col = mul(pal(c.stops, (r - hole) / (MAXR - hole), False), b * edge)
+            for x, y in lumps:
+                d = ((DX[i] - x) ** 2 + (DY[i] - y) ** 2) / 0.36
+                if d < 9:
+                    col = brighter(col, mul((255, 255, 255), math.exp(-d) * edge))
+            out.append(col)
+        return out
+
+
+class Kaleidoscope(Effect):
+    id, name = "kaleidoscope", "Калейдоскоп"
+    desc = "Симметричные узоры из твоих цветов складываются и рассыпаются."
+    palette = ["#ff2b6a", "#ffd23f", "#19e3c2", "#5a3cff"]
+    params = [speed(4), P("rays", "Лучи", "slider", 4, 2, 8), size(5, "Масштаб"), P("spin", "Вращение", "toggle", True)]
+
+    def render(self, c):
+        u, f = c.u, 1.1 / (0.6 + 0.28 * c.p["size"])
+        spin = u * 0.15 if c.p["spin"] else 0.0
+        out = []
+        for i in range(N):
+            a = (ANG[i] / TAU * c.p["rays"] + spin) % 1
+            a = 2 * min(a, 1 - a)
+            r = RAD[i] * f
+            v = math.sin(1.6 * r - 0.9 * u) + math.sin(2.4 * a + 0.7 * r + 0.7 * u) + math.sin(3.6 * a - r - 0.5 * u)
+            glow = 0.5 + 0.5 * math.sin(1.4 * v + 0.6 * u)
+            out.append(mul(pal(c.stops, v / 7 + u * 0.04), 0.06 + 0.94 * glow))
+        return out
+
+
+class Snowfall(Effect):
+    id, name, group = "snowfall", "Снегопад", LIVE
+    desc = "Хлопья падают и кружатся, внизу растут сугробы и понемногу тают."
+    palette = ["#ffffff", "#a8d4ff", "#1a3cff"]
+    params = [speed(4), density(5), P("pile", "Сугробы", "slider", 5, 0, 10), P("wind", "Ветер", "slider", 2, 0, 10),
+              background(6)]
+
+    def reset(self):
+        super().reset()
+        self.flakes = []
+        self.pile = [0.0] * COLS
+
+    def render(self, c):
+        p, step = c.p, c.dt * c.p["speed"] / 5
+        if random.random() < step * p["density"] * 1.1 and len(self.flakes) < 28:
+            self.flakes.append([random.uniform(0, WIDTH), -0.5, random.uniform(1.3, 2.4), random.random()])
+        top, flying = 0.35 * p["pile"], []
+        for f in self.flakes:
+            f[0] = (f[0] + step * (0.22 * p["wind"] + 0.5 * wave(c.u * 0.4 + f[3]))) % WIDTH
+            f[1] += step * f[2]
+            col = int(f[0])
+            if f[1] < HEIGHT - 0.3 - self.pile[col]:
+                flying.append(f)
+            else:
+                self.pile[col] = min(top, self.pile[col] + 0.3)
+        self.flakes = flying
+        old = self.pile
+        self.pile = [min(top, max(0.0, h + step * (0.25 * (old[max(0, n - 1)] + old[min(COLS - 1, n + 1)]) - 0.5 * h
+                                                  - 0.045 * (0.3 + h)))) for n, h in enumerate(old)]
+        sky, snow = mul(c.stops[-1], p["bg"] / 100), c.stops[1 % len(c.stops)]
+        out = []
+        for i in range(N):
+            col = mix(sky, snow, clamp(self.pile[int(CX[i])] - (ROWS - 1 - ROW[i])))
+            for x, y, _, _ in self.flakes:
+                dx, dy = abs(CX[i] - x) / 0.75, abs(CY[i] - y) / 0.85
+                if dx < 1 and dy < 1:
+                    col = brighter(col, mul(c.stops[0], min(1.0, 1.4 * (1 - dx) * (1 - dy))))
+            out.append(col)
+        return out
+
+
+class Gravity(Reactive):
+    id, name = "gravity", "Притяжение"
+    desc = "Огоньки слетаются к нажатой клавише и кружат вокруг неё."
+    palette = ["#00e5ff", "#7b2fff", "#ff2bd6", "#ffd23f"]
+    params = [speed(), P("count", "Огни", "slider", 10, 3, 20), P("hold", "Время притяжения", "slider", 4, 1, 10),
+              size(4, "Свечение"), background(0)]
+
+    def reset(self):
+        super().reset()
+        self.lights = None
+        self.key, self.hold, self.pull = 0, 0.0, 0.0
+
+    def render(self, c):
+        p, u = c.p, c.u
+        self.fade(decay(c.dt, 0.3))
+        for i in c.presses:
+            self.buf[i] = (255, 255, 255)
+            self.key, self.hold = i, 0.4 + 0.25 * p["hold"]
+        self.hold = max(0.0, self.hold - c.dt)
+        if self.hold > 0:
+            self.pull += (1 - self.pull) * (1 - decay(c.dt, 0.12))
+        else:
+            self.pull *= decay(c.dt, 0.6)
+        if self.lights is None:
+            self.lights = [list(wander(u, n)) for n in range(20)]
+        shown = []
+        for n in range(p["count"]):
+            x, y = wander(u, n)
+            turn, r = u * (0.5 + 0.12 * (n % 4)) + n * 0.618034, 0.9 + 0.55 * (n % 3)
+            x += (CX[self.key] + r * wave(turn + 0.25) - x) * self.pull
+            y += (CY[self.key] + 0.8 * r * wave(turn) - y) * self.pull
+            at, k = self.lights[n], 1 - decay(c.dt, 0.1 + 0.04 * (n % 5))
+            at[0] += (x - at[0]) * k
+            at[1] += (y - at[1]) * k
+            shown.append((*at, mul(c.stops[n % len(c.stops)], 0.55 + 0.45 * self.pull)))
+        width = 0.5 + 0.08 * p["size"]
+        out = []
+        for i in range(N):
+            col = brighter(self.buf[i], mul(pal(c.stops, NX[i], False), p["bg"] / 100))
+            for x, y, shade in shown:
+                d = ((CX[i] - x) ** 2 + (CY[i] - y) ** 2) / width ** 2
+                if d < 9:
+                    col = brighter(col, mul(shade, math.exp(-d)))
+            out.append(col)
+        return out
+
+
+class LightShow(Music):
+    id, name = "lightshow", "Цветомузыка"
+    desc = "Вспышки под музыку: басы, середина и верха своими цветами."
+    palette = ["#ff2040", "#20ff80", "#3060ff"]
+    params = [P("gain", "Чувствительность", "slider", 5, 1, 10), size(5, "Размер вспышек"),
+              P("fade", "Время затухания", "slider", 4, 1, 10), background(5)]
+    REACH = (3.4, 2.1, 1.1)
+
+    def reset(self):
+        super().reset()
+        self.mean = [0.0] * 3
+        self.armed = [True] * 3
+        self.spots = []
+        self.counter = 0
+
+    def render(self, c):
+        p = c.p
+        bands = c.audio.read()
+        gain, k = 0.5 + p["gain"] * 0.15, 1 - decay(c.dt, 0.5)
+        for spot in self.spots:
+            spot[2] -= c.dt / (0.12 + 0.09 * p["fade"])
+        self.spots = [spot for spot in self.spots if spot[2] > 0]
+        for f, heard in enumerate((c.audio.bass, sum(bands[5:10]) / 5, sum(bands[11:16]) / 5)):
+            heard = min(1.0, heard * gain)
+            self.mean[f] += (heard - self.mean[f]) * k
+            if self.armed[f] and heard > self.mean[f] * 1.25 + 0.06:
+                self.armed[f] = False
+                self.counter += 1
+                if len(self.spots) < 24:
+                    self.spots.append([WIDTH * (self.counter * 0.618034 % 1), HEIGHT * (self.counter * 0.754878 % 1), 1.0, f])
+            elif heard < self.mean[f] * 1.05:
+                self.armed[f] = True
+        out = []
+        for i in range(N):
+            col = mul(pal(c.stops, NX[i], False), p["bg"] / 100)
+            for x, y, life, f in self.spots:
+                reach = self.REACH[f] * (0.5 + 0.1 * p["size"])
+                d = ((CX[i] - x) ** 2 + (CY[i] - y) ** 2) / reach ** 2
+                if d < 9:
+                    col = add(col, mul(c.stops[f % len(c.stops)], life * math.exp(-d)))
+            out.append(col)
+        return out
+
+
 EFFECTS = [
     Gradient(), Rainbow(), Breath(), Aurora(), Plasma(), Spiral(), Radar(), Scanner(), Heart(), Police(), Strobe(),
     Fire(), Matrix(), Ripples(), Stars(), Confetti(), Comets(), Fireworks(), Lava(), Snake(), Life(), Glitch(),
@@ -1352,6 +1832,8 @@ EFFECTS = [
     Equalizer(), Bass(), Loudness(),
     Load(),
     Helix(), Shallows(), Bounce(), SplitBeam(),
+    Garland(), City(), Hyperjump(), StainedGlass(), Ink(), Pendulums(), Fireflies(), Muncher(), Gravity(), LightShow(),
+    BlackHole(), Kaleidoscope(), Snowfall(),
 ]
 BY_ID = {e.id: e for e in EFFECTS}
 

@@ -97,7 +97,7 @@ class LinkTests(unittest.TestCase):
         for action, data in (("slots", None), ("choose", 1), ("idle", 1), ("mix_keys", None), ("keep_mix", (b"x", 1))):
             with self.assertRaises(protocol.LinkError) as caught:
                 self.link.run(action, data)
-            self.assertIn("V9", str(caught.exception))
+            self.assertIn("V10", str(caught.exception))
 
     def test_a_key_overrules_the_effect(self):
         self.link.run("keep_mix", mix.pack(plain("#c80000")))

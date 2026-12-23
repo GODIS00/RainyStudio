@@ -1,4 +1,4 @@
-/* Rainy Studio V9: a mix of effect layers, computed by the keyboard itself.
+/* Rainy Studio V10: a mix of effect layers, computed by the keyboard itself.
  * Every effect mirrors its class in fx.py: begin() is the part of render() that
  * runs once per frame, pixel() the part that runs per key.
  *
@@ -60,7 +60,9 @@ extern int flash_erase(u32 address);
 enum { SOLID, GRADIENT, HELIX, SHALLOWS, RAINBOW, BREATH, AURORA, PLASMA, SPIRAL, RADAR, SCANNER,
        HEART, STROBE, POLICE, FIRE, MATRIX, RIPPLES, STARS, CONFETTI, COMETS, FIREWORKS, LAVA,
        BOUNCE, SNAKE, LIFE, GLITCH, SPLIT_BEAM, SPLASH, TRAIL, CROSS, HEATMAP, TYPING,
-       EQUALIZER, BASS, LOUDNESS, LOAD, EFFECTS };
+       EQUALIZER, BASS, LOUDNESS, LOAD,
+       GARLAND, CITY, HYPERJUMP, STAINED_GLASS, INK, PENDULUMS, FIREFLIES, MUNCHER, GRAVITY,    /* since V10 */
+       LIGHTSHOW, BLACK_HOLE, KALEIDOSCOPE, SNOWFALL, EFFECTS };
 enum { HEAR_BASS = 16, HEAR_LEVEL, CPU, MEMORY, INPUTS };    /* after the 16 bands */
 
 typedef struct {
@@ -96,6 +98,8 @@ typedef struct {
         float key[N];
         struct { float level[COLS], peak[COLS]; } eq;
         float hist[COLS];
+        struct { Bit car[8]; u8 shade[N]; } city;
+        struct { Bit flake[28]; float pile[COLS]; } snow;
     } a;
 } State;
 
@@ -432,6 +436,50 @@ static void life_step(State *s, float fill) {
     memcpy(s->a.life.age, next, CELLS);
 }
 
+/* ---- helpers of the effects since V10 ------------------------------------ */
+static float clamp(float f) { return minf(1, maxf(0, f)); }
+/* The clock at a frequency known only now. */
+static float phase(const State *s, float f) { return clock(s, (u32)(f * 65536 + 0.5f)); }
+static float golden(u32 n) { return frac((float)n * 0.618034f); }
+static float plastic(u32 n) { return frac((float)n * 0.754878f); }
+
+/* Place of a key on one wire that runs to and fro through the rows. */
+static int wire(int i) {
+    int r = ROW(i);
+    return r & 1 ? row_end[r - 1] + row_end[r] - 1 - i : i;
+}
+
+/* wander() in fx.py: slow loops that never quite repeat. */
+static __attribute__((noinline)) void wander(const State *s, int n, float *x, float *y) {
+    float a = golden(n), b = plastic(n), d = frac((float)n * 0.56984f);
+    *x = MIDX + 5.2f * st(phase(s, 0.03f + 0.03f * a) + b) + 2.6f * st(phase(s, 0.07f + 0.04f * d) + a);
+    *y = MIDY + 1.8f * st(phase(s, 0.05f + 0.04f * b) + d) + st(phase(s, 0.11f + 0.05f * a) + b);
+}
+
+/* Lights and panes keep their colour in vx, vy and life. */
+static void dye(Bit *b, rgb c) { b->vx = c.r; b->vy = c.g; b->life = c.b; }
+static rgb dyed(const Bit *b) { return (rgb){b->vx, b->vy, b->life}; }
+static rgb lights(const State *s, int i, int count, float width, rgb c) {
+    float k = 1 / (width * width);
+    for (const Bit *b = s->a.bit; b < s->a.bit + count; b++) {
+        float dx = CX(i) - b->x, dy = CY(i) - b->y, d = (dx * dx + dy * dy) * k;
+        if (d < 9) c = brighter(c, mul(dyed(b), expo(-d)));
+    }
+    return c;
+}
+
+static void new_star(Bit *b, float way) {   /* x = way, y = speed, vx vy = direction */
+    float a = uni(), x = 2 * ct(a), y = st(a), k = 1 / sqrtf(x * x + y * y);
+    *b = (Bit){way, between(0.6f, 1.4f), x * k, y * k, 1, rnd() >> 8};
+}
+
+static const u8 floors[COLS] = {3, 3, 5, 5, 4, 2, 2, 4, 4, 5, 3, 3, 1, 4, 4, 5, 5};
+static int window(int i) {
+    int floor = ROWS - 1 - ROW(i);
+    return floor > 0 && floor <= floors[(int)CX(i)];
+}
+static u8 tenant(const Layer *l) { return uni() < 0.15f + 0.075f * P(1) ? below(l->colours) : NONE; }
+
 /* ---- effects --------------------------------------------------------------- */
 static void targets(State *s) {
     for (int i = 0; i < 4; i++) s->a.snake.body[i] = below(N);
@@ -458,6 +506,14 @@ static void reset(State *s, const Layer *l) {
         break;
     case SNAKE: snake_reset(s); break;
     case LIFE: life_reset(s, 0.35f); break;
+    case CITY: for (int i = 0; i < N; i++) s->a.city.shade[i] = tenant(l); break;
+    case HYPERJUMP: for (int i = 0; i < 24; i++) new_star(&s->a.bit[i], uni()); break;
+    case BLACK_HOLE:
+        for (int i = 0; i < 10; i++) {
+            s->a.bit[i].x = between(2, M.maxr + 2);
+            s->a.bit[i].y = uni();
+        }
+        break;
     }
 }
 
@@ -724,6 +780,181 @@ static void begin(State *s, const Layer *l) {
         v[0] += (input(CPU) - v[0]) * (1 - decay(0.2051f));     /* 15% in 1/30 s */
         v[1] = input(MEMORY);
         break;
+    case GARLAND:
+        v[0] = l->p[0] == 0 ? T(0.9) : l->p[0] == 1 ? T(0.3) : 2 * st(T(0.5));
+        v[1] = clock(s, K(0.8) / l->colours) * (float)l->colours;
+        break;
+    case CITY:
+        v[0] = ds * 0.15f;
+        v[1] = 1 - decay(0.25f);
+        if (uni() < P(2) * 0.14f * ds) {
+            Bit *b = spawn(s, 0, 8);
+            float d = rnd() & 256 ? 1 : -1;
+            if (b) *b = (Bit){d > 0 ? -2.5f : WIDTH + 2.5f, 0, d, between(3.5f, 6.5f), 1, 0};
+        }
+        EACH(b, 8) {
+            b->x += b->vx * b->vy * ds;
+            if (b->x <= -3 || b->x >= WIDTH + 3) b->life = 0;
+        }
+        break;
+    case HYPERJUMP:
+        for (int n = 0; n < 4 + 2 * l->p[1]; n++) {
+            Bit *b = &s->a.bit[n];
+            if ((b->x += 0.45f * ds * b->y) >= 1) new_star(b, 0);
+        }
+        v[0] = 0.06f + 0.03f * P(2);
+        break;
+    case STAINED_GLASS:
+        for (int n = 0; n < l->p[1]; n++) {
+            Bit *b = &s->a.bit[n];
+            float f = golden(n), g = plastic(n);
+            b->x = MIDX + 7.6f * st(phase(s, 0.04f + 0.025f * f) + g);
+            b->y = MIDY + 2.9f * st(phase(s, 0.06f + 0.03f * g) + f);
+            dye(b, mul(stop(l, n), 0.72f + 0.28f * st(T(0.11) + (float)n * 0.37f)));
+        }
+        v[0] = l->p[2] ? 1 / (P(2) * 0.13f) : 0;
+        break;
+    case INK: {     /* vx = age, vy = 1 / radius, life = strength */
+        int alive = 0;
+        EACH(b, 12) alive = 1;
+        if (uni() < P(1) * 0.2f * ds || !alive) {
+            Bit *b = spawn(s, 0, 12);
+            if (b) *b = (Bit){between(0, WIDTH), between(0, HEIGHT), 0, 0, 1, below(l->colours)};
+        }
+        EACH(b, 12) {
+            float age = b->vx += 0.14f * ds;
+            b->vy = 1 / (0.5f + (0.9f + 0.35f * P(2)) * sqrtf(age));
+            b->life = age < 1 ? minf(1, age * 10) * (1 - age * age) : 0;
+        }
+        v[0] = TR(0.7); v[1] = TR(0.5);
+        break;
+    }
+    case PENDULUMS:
+        for (int n = 0; n < COLS; n++)
+            s->a.hist[n] = MIDY + 2.6f * st(clock(s, K(1 / 3.0) + (n * l->p[3] * 65536u + 150) / 300));
+        v[0] = decay(0.02f + 0.05f * P(2));
+        v[1] = 0.45f + 0.07f * P(1);
+        break;
+    case FIREFLIES: {
+        float apart = 1 - clamp(1.8f * st(T(0.03)) - 0.4f);
+        for (int n = 0; n < l->p[1]; n++) {
+            Bit *b = &s->a.bit[n];
+            float f = 0.5f + 0.5f * st(T(0.4) + golden(n) * apart);
+            wander(s, n, &b->x, &b->y);
+            dye(b, mul(stop(l, n), 0.08f + 0.92f * f * f));
+        }
+        break;
+    }
+    case MUNCHER: {     /* v: steps, his place, 1 = he hunts. A ghost: x = place */
+        static const u8 ghost[4][3] = {{255, 30, 30}, {255, 90, 200}, {0, 220, 255}, {255, 140, 20}};
+        if ((v[0] += 9 * ds) >= 2 * N + 5) v[0] -= 2 * N + 5;
+        float back = v[0] - (N + 2);
+        int hunt = back >= 0;
+        v[1] = hunt ? N + 1 - back : v[0] - 1;
+        v[2] = (float)hunt;
+        for (int g = 0; g < l->p[1]; g++) {
+            Bit *b = &s->a.bit[g];
+            b->x = v[1] - 4 - 2.5f * (float)g;
+            dye(b, RGB(ghost[g][0], ghost[g][1], ghost[g][2]));
+            if (!hunt) continue;
+            b->x = N - 3 - 2.5f * (float)g - 0.55f * back;
+            dye(b, (int)back & 1 ? RGB(40, 70, 255) : RGB(170, 190, 255));
+            if (v[1] <= b->x + 0.5f) b->x = -9;         /* eaten */
+        }
+        break;
+    }
+    case GRAVITY: {     /* v: time left, pull */
+        fade(s, decay(0.3f));
+        for (int n = 0; n < M.presses; n++) {
+            s->turn = M.press[n];
+            s->buf[s->turn] = RGB(255, 255, 255);
+            v[0] = 0.4f + 0.25f * P(2);
+        }
+        v[0] = maxf(0, v[0] - dt);
+        if (v[0] > 0) v[1] += (1 - v[1]) * (1 - decay(0.12f));
+        else v[1] *= decay(0.6f);
+        for (int n = 0; n < 20; n++) {
+            Bit *b = &s->a.bit[n];
+            float gx, gy;
+            wander(s, n, &gx, &gy);
+            if (!s->count) { b->x = gx; b->y = gy; }
+            float f = clock(s, K(0.5) + (n & 3) * K(0.12)) + (float)n * 0.618034f;
+            float r = 0.9f + 0.55f * (float)(n % 3), k = 1 - decay(0.1f + 0.04f * (float)(n % 5));
+            gx += (CX(s->turn) + r * ct(f) - gx) * v[1];
+            gy += (CY(s->turn) + 0.8f * r * st(f) - gy) * v[1];
+            b->x += (gx - b->x) * k;
+            b->y += (gy - b->y) * k;
+            dye(b, mul(stop(l, n), 0.55f + 0.45f * v[1]));
+        }
+        s->count = 1;
+        break;
+    }
+    case LIGHTSHOW: {   /* v: averages of low, middle, high; turn: bits of those that wait for silence */
+        static const float reach[3] = {3.4f, 2.1f, 1.1f};
+        float gain = 0.5f + P(0) * 0.15f, k = 1 - decay(0.5f), heard[3] = {input(HEAR_BASS), 0, 0};
+        EACH(b, 24) b->life -= dt / (0.12f + 0.09f * P(2));
+        for (int n = 0; n < 5; n++) {
+            heard[1] += input(5 + n) * 0.2f;
+            heard[2] += input(11 + n) * 0.2f;
+        }
+        for (int f = 0; f < 3; f++) {
+            float h = minf(1, heard[f] * gain), r = reach[f] * (0.5f + 0.1f * P(1));
+            v[f] += (h - v[f]) * k;
+            if (!(s->turn >> f & 1) && h > v[f] * 1.25f + 0.06f) {
+                u32 n = ++s->count & 0xffff;
+                s->turn |= 1u << f;
+                Bit *b = spawn(s, 0, 24);
+                if (b) *b = (Bit){WIDTH * golden(n), HEIGHT * plastic(n), 1 / (r * r), 0, 1, f};
+            } else if (h < v[f] * 1.05f) {
+                s->turn &= ~(1u << f);
+            }
+        }
+        break;
+    }
+    case BLACK_HOLE:    /* a lump: x = distance, y = angle, vx vy = place */
+        v[0] = 0.7f + 0.15f * P(1);
+        v[1] = T(0.35);
+        for (int n = 0; n < l->p[3]; n++) {
+            Bit *b = &s->a.bit[n];
+            b->x -= ds * (0.8f + 4 / (b->x + 0.5f));
+            b->y = frac(b->y - ds * 1.2f / (b->x + 0.5f));
+            if (b->x < v[0]) {
+                b->x = between(M.maxr, M.maxr + 3);
+                b->y = uni();
+            }
+            b->vx = b->x * ct(b->y);
+            b->vy = b->x * st(b->y);
+        }
+        break;
+    case KALEIDOSCOPE:
+        v[0] = l->p[3] ? T(0.15) : 0;
+        v[1] = 1.1f / (0.6f + 0.28f * P(2));
+        v[2] = TR(0.9); v[3] = TR(0.7); v[4] = TR(0.5); v[5] = TR(0.6); v[6] = T(0.04);
+        break;
+    case SNOWFALL: {    /* vx = speed, vy = sway */
+        float top = 0.35f * P(2), old[COLS], *pile = s->a.snow.pile;
+        if (uni() < P(1) * 1.1f * ds) {
+            Bit *b = spawn(s, 0, 28);
+            if (b) *b = (Bit){between(0, WIDTH), -0.5f, between(1.3f, 2.4f), uni(), 1, 0};
+        }
+        EACH(b, 28) {
+            b->x += ds * (0.22f * P(3) + 0.5f * st(T(0.4) + b->vy));
+            if (b->x >= WIDTH) b->x -= WIDTH;
+            if (b->x < 0) b->x += WIDTH;
+            b->y += ds * b->vx;
+            float *under = &pile[(int)b->x];
+            if (b->y >= HEIGHT - 0.3f - *under) {
+                b->life = 0;
+                *under = minf(top, *under + 0.3f);
+            }
+        }
+        memcpy(old, pile, sizeof old);
+        for (int n = 0; n < COLS; n++) {
+            float h = old[n], sides = old[n ? n - 1 : 0] + old[n < COLS - 1 ? n + 1 : n];
+            pile[n] = minf(top, maxf(0, h + ds * (0.25f * sides - 0.5f * h - 0.045f * (0.3f + h))));
+        }
+        break;
+    }
     }
 }
 
@@ -953,6 +1184,119 @@ static rgb pixel(State *s, const Layer *l, int i) {
         float f = v[ROW(i)], k = (float)(i - 15 * ROW(i)) * (1 / 15.0f), lit = maxf(0, minf(1, (f - k) * 15));
         return add(mul(line(l, k), lit), mul(line(l, f), bg * (1 - lit)));
     }
+    case GARLAND: {
+        int n = wire(i), k = l->colours;
+        float bg = P(3) * 0.01f, b;
+        if (n % l->p[2]) return c;
+        n /= l->p[2];
+        switch (l->p[0]) {
+        case 0: b = 0.5f + 0.5f * st((float)(n % 3) * (1 / 3.0f) - v[0]); b *= b; break;
+        case 1: b = 0.5f + 0.5f * st(v[0] + (float)n * 0.6180339f); break;
+        case 2: b = clamp(0.5f + (n & 1 ? -v[0] : v[0])); break;
+        default:
+            b = v[1] - (float)(n % k);
+            if (b < 0) b += (float)k;
+            b = maxf(0, 1 - minf(b, (float)k - b));
+        }
+        return mul(stop(l, n), bg + (1 - bg) * b);
+    }
+    case CITY: {
+        if (window(i)) {
+            u8 *shade = &s->a.city.shade[i];
+            if (uni() < v[0]) *shade = tenant(l);
+            if (*shade != NONE) c = stop(l, *shade);
+            return s->buf[i] = mix(s->buf[i], c, v[1]);
+        }
+        c = mul(RGB(40, 70, 255), P(3) * 0.01f);
+        if (ROW(i) == ROWS - 1) EACH(b, 8) {
+            float ahead = (cx - b->x) * b->vx, beam = ahead > 0 ? maxf(0, 1 - ahead * 0.4f) * 0.25f : 0;
+            c = brighter(c, mul(RGB(255, 240, 200), maxf(beam, bell(ahead, 0.7f))));
+            c = brighter(c, mul(RGB(255, 20, 10), 0.8f * bell(ahead + 1.4f, 0.6f)));
+        }
+        return c;
+    }
+    case HYPERJUMP: {
+        float dx = cx - MIDX, dy = (y - MIDY) * 1.25f;
+        for (const Bit *b = s->a.bit; b < s->a.bit + 4 + 2 * l->p[1]; b++) {
+            float along = dx * b->vx + dy * b->vy, off = fabsf(dx * b->vy - dy * b->vx);
+            float way = b->x, head = 10.5f * way * way, tail = maxf(0, way - v[0]);
+            tail *= 10.5f * tail;
+            if (off >= 0.75f || along <= tail - 0.5f || along >= head + 0.5f) continue;
+            float k = minf(1, way * 2.5f) * minf(1, 1.6f * (1 - off * (1 / 0.75f))) * minf(1, head + 0.5f - along);
+            k *= 0.25f + 0.75f * clamp((along - tail) / (head - tail + 0.01f));
+            c = brighter(c, mul(stop(l, b->c), k));
+        }
+        return c;
+    }
+    case STAINED_GLASS: {
+        float one = 1e9f, two = 1e9f;       /* the nearest two, squared */
+        const Bit *pane = s->a.bit;
+        for (const Bit *b = pane; b < s->a.bit + l->p[1]; b++) {
+            float dx = cx - b->x, dy = (y - b->y) * 1.2f, d = dx * dx + dy * dy;
+            if (d < one) { two = one; one = d; pane = b; }
+            else if (d < two) two = d;
+        }
+        return mul(dyed(pane), v[0] > 0 ? 0.08f + 0.92f * minf(1, (sqrtf(two) - sqrtf(one)) * v[0]) : 1);
+    }
+    case INK: {
+        float X = cx + 0.8f * st(R(y * 0.9f) + v[0]), Y = y + 0.5f * st(R(cx * 0.55f) - v[1]), sum = 0;
+        EACH(b, 12) {
+            float dx = (X - b->x) * b->vy, dy = (Y - b->y) * b->vy, k = b->life * expo(-dx * dx - dy * dy);
+            c = add(c, mul(stop(l, b->c), k));
+            sum += k;
+        }
+        return add(mul(stop(l, l->colours - 1), P(3) * 0.01f), mul(c, 1 / maxf(1, sum)));
+    }
+    case PENDULUMS: {
+        int n = (int)cx;
+        c = mul(line(l, (float)n * (1.0f / (COLS - 1))), bell(y - s->a.hist[n], v[1]));
+        return s->buf[i] = brighter(mul(s->buf[i], v[0]), c);
+    }
+    case FIREFLIES:
+        return lights(s, i, l->p[1], 0.55f + 0.09f * P(2), mul(stop(l, l->colours - 1), P(3) * 0.01f));
+    case MUNCHER: {
+        int n = wire(i), hunt = v[2] > 0;
+        if ((float)n > v[1] + 0.5f)
+            c = mul(stop(l, l->colours - 1), n == N - 1 && !hunt ? 0.6f + 0.4f * st(v[0] * 0.25f) : P(2) * 0.01f);
+        for (const Bit *b = s->a.bit; b < s->a.bit + l->p[1]; b++)
+            c = brighter(c, mul(dyed(b), maxf(0, 1 - fabsf((float)n - b->x))));
+        return brighter(c, mul(stop(l, 0), (0.75f + 0.25f * st(v[0] * 0.5f)) * maxf(0, 1 - fabsf((float)n - v[1]))));
+    }
+    case GRAVITY:
+        return lights(s, i, l->p[1], 0.5f + 0.08f * P(3), brighter(s->buf[i], mul(line(l, x), P(4) * 0.01f)));
+    case LIGHTSHOW:
+        c = mul(line(l, x), P(3) * 0.01f);
+        EACH(b, 24) {
+            float dx = cx - b->x, dy = y - b->y, d = (dx * dx + dy * dy) * b->vx;
+            if (d < 9) c = add(c, mul(stop(l, b->c), b->life * expo(-d)));
+        }
+        return c;
+    case BLACK_HOLE: {
+        float r = M.rad[i], hole = v[0], edge = clamp((r - hole + 0.3f) * (1 / 0.6f));
+        float dx = cx - MIDX, dy = (y - MIDY) * 1.25f;
+        float arm = 0.5f + 0.5f * st(M.ang[i] * P(2) + 0.018f * r * r + v[1]);
+        arm = maxf((0.12f + 0.88f * arm * arm) * (1 - 0.75f * r / M.maxr), bell(r - hole - 0.5f, 0.45f));
+        c = mul(line(l, (r - hole) / (M.maxr - hole)), arm * edge);
+        for (const Bit *b = s->a.bit; b < s->a.bit + l->p[3]; b++) {
+            float ax = dx - b->vx, ay = dy - b->vy, d = (ax * ax + ay * ay) * (1 / 0.36f);
+            if (d < 9) c = brighter(c, mul(RGB(255, 255, 255), expo(-d) * edge));
+        }
+        return c;
+    }
+    case KALEIDOSCOPE: {
+        float a = frac(M.ang[i] * P(1) + v[0]), r = M.rad[i] * v[1];
+        a = 2 * minf(a, 1 - a);
+        float f = st(R(1.6f * r) - v[2]) + st(R(2.4f * a + 0.7f * r) + v[3]) + st(R(3.6f * a - r) - v[4]);
+        return mul(cyc(l, f * (1 / 7.0f) + v[6]), 0.53f + 0.47f * st(R(1.4f * f) + v[5]));
+    }
+    case SNOWFALL:
+        c = mix(mul(stop(l, l->colours - 1), P(4) * 0.01f), stop(l, 1),
+                clamp(s->a.snow.pile[(int)cx] - (float)(ROWS - 1 - ROW(i))));
+        EACH(b, 28) {
+            float dx = 1 - fabsf(cx - b->x) * (1 / 0.75f), dy = 1 - fabsf(y - b->y) * (1 / 0.85f);
+            if (dx > 0 && dy > 0) c = brighter(c, mul(stop(l, 0), minf(1, 1.4f * dx * dy)));
+        }
+        return c;
     }
     return s->buf[i];       /* confetti */
 }
@@ -1475,12 +1819,12 @@ int mix_packet(u8 *p) {
         p[14] = M.mode;
         p[15] = M.fps;
         for (int i = 0; i < 4; i++) p[16 + i] = M.crc >> 8 * i;
-        p[20] = 9;
+        p[20] = 10;
         memcpy(p + 21, M.seen, sizeof M.seen);
         p[27] = M.slot;
         p[28] = M.idle;
         p[29] = M.taken | M.dark << 1 | M.sound << 2;
-        p[30] = 2;                              /* V9.2; the ones before leave 0 */
+        p[30] = 0;                              /* the part after the dot: V9.2 had a 2 here */
     } else if (op < 60) {
         if (op == 32 && token != M.token) {
             M.token = token;

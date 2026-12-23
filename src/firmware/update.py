@@ -1,5 +1,5 @@
 """Wired-only updater for the Rainy 75 Pro ANSI. Installs two images: the
-factory V0111 and Rainy Studio V9.2, which is built from it with a patch."""
+factory V0111 and Rainy Studio V10, which is built from it with a patch."""
 import argparse
 from contextlib import contextmanager
 import hashlib
@@ -19,13 +19,13 @@ except ImportError:  # started as a script
     import patch
 
 HERE = Path(__file__).resolve().parent
-PATCH = 'V0111-RainyStudio-v9.patch'
+PATCH = 'V0111-RainyStudio-v10.patch'
 STOCK = 'V0111-stock.bin'
 STORE = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'RainyStudio' / 'firmware'
 SITE = 'https://www.wobkey.com/pages/rainy_75_support'
 IMAGES = {
     'stock': patch.STOCK_SHA,
-    'v9': 'ee0f20ff58d900c59fc6bf06f645494b06eda5c6367591387c213e683f3ca621',
+    'v10': '970d8648c74ac0915f00c5387152df6d3e326fc2bbb5afd7c76ceb8ed9ae29cb',
 }
 # Checksums a keyboard may report. Anything else is left alone.
 KNOWN = {
@@ -43,7 +43,8 @@ KNOWN = {
     '1f947630': 'v8',
     '913041d0': 'v9-original',
     '63c4a95c': 'v9-first',
-    '2ecb03ff': 'v9',
+    '2ecb03ff': 'v9-2',
+    '2a239230': 'v10',
     'db411892': 'studio',
 }
 

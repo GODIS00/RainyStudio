@@ -1536,7 +1536,7 @@ class Studio(QWidget):
             self.active = active
             was_online = self.online
             self.online = active is not None
-            self.effects.lock(not self.online)
+            self.effects.lock(not self.online, self.online and 0 < protocol.LINK.streamer.version < 10)
             if had_change or not was_online:
                 self.automation.clear()
                 self.automation.schedule()
@@ -1729,10 +1729,13 @@ class Studio(QWidget):
             self.effects.send()
             return
         effect = fx.BY_ID.get(self.resume_effect)
+        row = effect and ("pc", fx.EFFECTS.index(effect))
+        if self.effects.barred(row):
+            return  # and this one for V10
         self.resume_effect = None
         if effect is None or self.effects.streaming:
             return
-        self.effects.list.setCurrentRow(self.effects.rows[("pc", fx.EFFECTS.index(effect))])
+        self.effects.list.setCurrentRow(self.effects.rows[row])
         self.effects.send()
 
     def closeEvent(self, event):

@@ -356,7 +356,7 @@ class Preferences(QWidget):
         box.addWidget(self.risk)
         line = row()
         self.buttons = []
-        for key, name in (("v9", "Rainy Studio V9.2"), ("stock", "Заводская V0111")):
+        for key, name in (("v10", "Rainy Studio V10"), ("stock", "Заводская V0111")):
             b = button(line, name, lambda checked=False, k=key: self.prepare(k))
             b.setEnabled(False)
             self.risk.toggled.connect(b.setEnabled)
@@ -542,7 +542,7 @@ class Preferences(QWidget):
         if current == images[target]:
             self.say(tr("Уже установлено") + " · CRC " + current[::-1].hex())
             return
-        name = {"v9":"Rainy Studio V9.2","stock":tr("Заводская V0111")}[target]
+        name = {"v10":"Rainy Studio V10","stock":tr("Заводская V0111")}[target]
         if not self.ask("Установить", name + "\nCRC " + current[::-1].hex() + " → " +
                         images[target][::-1].hex() + "\n" + tr("Не отключай USB. Дождись проверки CRC.")):
             return

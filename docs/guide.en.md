@@ -1,22 +1,24 @@
-# Rainy Studio 1.1.0-beta user guide
+# Rainy Studio 1.2.0-beta user guide
 
 [Effects](#effects) · [Layer studio](#layer-studio) · [Colors](#colors) · [Keys](#keys) · [Macros](#macros) · [Shortcuts](#shortcuts) · [Settings](#settings) · [Battery](#battery) · [Appearance](#appearance) · [Reconnecting](#reconnecting) · [Русский](guide.md)
 
 ## Effects
 
-With factory firmware V0111, you can use the 18 built-in effects, remap keys, record macros and change the app theme. Per-key colors, Layer studio and the battery indicator require Rainy Studio firmware. This release includes [V9.2](../README.md#firmware).
+With factory firmware V0111, you can use the 18 built-in effects, remap keys, record macros and change the app theme. Per-key colors, Layer studio and the battery indicator require Rainy Studio firmware. This release includes [V10](../README.md#firmware).
 
 ![Aurora in the Effects tab with its palette, speed and wave controls](img/effects-en.png)
 
 **Built-in effects** run on the keyboard. Changing the effect, brightness or speed takes effect immediately. Rainy Studio reads the LED buffer and smooths the transitions between frames in the preview.
 
-**PC effects** include 35 animations that can respond to keystrokes, music or system load. Try **Find effect** to search by name. Each of these four effects has an adjustable palette and speed.
+**PC effects** include 48 animations that can respond to keystrokes, music or system load. Try **Find effect** to search by name. Each of these four effects has an adjustable palette and speed.
 
 | Group | Effects to try |
 |---|---|
 | PC · Flow | Double helix and Water glints |
 | PC · Motion | Bouncing lights |
 | PC · Keypress | Select Discharge and press a letter to send light along its row. |
+
+Version 1.2.0 adds 13 more. Stained glass, Pendulums and Kaleidoscope are in PC · Flow, Gravity in PC · Keypress, Light show in PC · Music, the rest in PC · Motion. They need firmware V10 and are grayed out on V9.2.
 
 Check the preview, then click **Start on keyboard**. **Stop** returns to the built-in effect. If you exit Rainy Studio during playback, the saved mix or built-in effect returns after eight seconds.
 
@@ -51,7 +53,7 @@ With V7 or later, click **Save to keyboard** to store a mix on the keyboard. It 
 
 - Equalizer, bass, volume and system load layers need PC data. Rainy Studio warns you and saves the remaining layers.
 - **Breathing colors** captures your per-key colors at the time you save.
-- On V9, **Save to keyboard** opens five memory slots. You can activate, replace or reopen any stored mix in Layer studio. Reopening **Breathing colors** also restores all 81 saved colors to the editor.
+- On V9 and later, **Save to keyboard** opens five memory slots. You can activate, replace or reopen any stored mix in Layer studio. Reopening **Breathing colors** also restores all 81 saved colors to the editor.
 - **Assign Fn + 1…5** maps the number keys to the five slots and preserves existing assignments. The selected number lights up for one second. Press the same shortcut again to return to the built-in effect. You can also assign **Next mix** and **Mix on / off** under **Keys → Mixes**.
 - Pressing a mix key stops PC playback and clears the active per-key colors. Starting a PC effect over a saved mix temporarily hides the mix. It returns a few seconds after you exit the app.
 - A mix follows the built-in effect that was active when you saved it or selected it with a key. Changing effects on the keyboard hides the mix until you switch back. Choosing another built-in effect in the app or clicking **Built-in effects** turns the mix off.
@@ -175,7 +177,7 @@ Updating the app leaves the keyboard firmware unchanged.
 - By default, Rainy Studio checks the battery every 30 seconds and warns at 20%, 10% and 5%. Set a threshold to 0% to disable that alert. Press Fn+Space to check the charge on the keyboard itself.
 - The keyboard estimates charge from voltage, which rises during charging. The app displays **Charging** instead of a percentage while connected to power and charging. A drop of a few points just after unplugging reflects the voltage change.
 - **Battery saver** dims PC effects when the charge reaches the **Activate at** threshold.
-- **Lights off when idle** turns off wireless lighting after one minute without typing by default. Change the timer here. Press any key to turn the lights back on. Mouse movement only counts over the Rainy Studio window. V9 remembers the timer and runs it even with the app closed. V8 requires the app to stay open. The keyboard itself goes to sleep after five minutes without a keypress in wireless mode.
+- **Lights off when idle** turns off wireless lighting after one minute without typing by default. Change the timer here. Press any key to turn the lights back on. Mouse movement only counts over the Rainy Studio window. V9 and later remember the timer and run it even with the app closed. V8 requires the app to stay open. The keyboard itself goes to sleep after five minutes without a keypress in wireless mode.
 
 ## Appearance
 
@@ -189,6 +191,6 @@ Choose one of six accent colors, pick a custom color or link the accent to the a
 
 The keyboard holds per-key colors in temporary memory. To restore them after a power cycle or connection change, click **Apply**, turn on **Restore on connection** and leave Rainy Studio running. The app checks the connection every 12 seconds and resends the last successfully applied profile if the colors have reset.
 
-The tray menu lists your mixes, ready-made mixes and, on V9, mixes stored on the keyboard. Selecting one starts playback immediately and replaces the current mix in Layer studio.
+The tray menu lists your mixes, ready-made mixes and, on V9 and later, mixes stored on the keyboard. Selecting one starts playback immediately and replaces the current mix in Layer studio.
 
 If a PC effect is running or app macros are assigned, closing the window minimizes Rainy Studio to the tray when available. Choose **Exit** to quit. PC playback stops and resumes the next time you open the editor. To prevent automatic playback, click **Stop** before exiting.

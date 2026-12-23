@@ -195,7 +195,7 @@ class Journey(unittest.TestCase):
         self.desk.ports[protocol.USB] = Ours()
         w.probe(True)
         self.until(lambda: w.online)
-        self.assertEqual(protocol.LINK.streamer.version, 9)
+        self.assertEqual(protocol.LINK.streamer.version, 10)
         self.assertFalse(protocol.LINK.stock or w.effects.locked)
 
     def test_the_effect_follows_the_keyboard(self):

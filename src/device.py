@@ -45,7 +45,7 @@ def firmware_name(crc=None, version=0, stock=False, minor=0):
     known = update.KNOWN.get(crc)
     if known == "stock" or (known is None and stock):
         return tr("Заводская V0111")
-    named = {"v9": "V9.2", "v9-first": "V9.1", "v9-original": "V9", "v8": "V8.1", "v8-original": "V8", "v8a": "V8", "studio": "V5"}
+    named = {"v10": "V10", "v9-2": "V9.2", "v9-first": "V9.1", "v9-original": "V9", "v8": "V8.1", "v8-original": "V8", "v8a": "V8", "studio": "V5"}
     if known:
         return "Rainy Studio " + named.get(known, known[:2].upper())
     return f"Rainy Studio V{version}" + (f".{minor}" if minor else "") if version else "Rainy Studio"
@@ -204,9 +204,7 @@ class Device(QWidget):
             model="Wobkey Rainy 75 Pro" if answers else "—",
             firmware=firmware_name(self.info.get("crc"), protocol.LINK.streamer.version, h.active is None,
                                    protocol.LINK.minor)
-            + ("  ·  " + tr("в настройках есть V9.2")
-               if 0 < protocol.LINK.streamer.version < 9 or (protocol.LINK.streamer.version == 9 and protocol.LINK.minor < 2)
-               else "")
+            + ("  ·  " + tr("в настройках есть V10") if 0 < protocol.LINK.streamer.version < 10 else "")
             if answers else "—",
             port=tr(h.last_port) if answers else tr("○  Нет связи").removeprefix("○  "),
             battery=h.automation.status() or "—",
@@ -570,5 +568,5 @@ class Assistant(QWidget):
     def start(self):
         self.settings.risk.setChecked(True)
         self.risk.setChecked(False)
-        self.settings.prepare("v9")
+        self.settings.prepare("v10")
         self.refresh()

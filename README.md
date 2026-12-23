@@ -2,9 +2,9 @@
 
 # Rainy Studio — Wobkey Rainy75 Pro RGB lighting software & firmware
 
-[Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [User guide](https://rainy.godisko.fun/guide/) · [Русский](docs/README.ru.md) · [Release notes](docs/releases/1.1.0-beta.md)
+[Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [User guide](https://rainy.godisko.fun/guide/) · [Русский](docs/README.ru.md) · [Release notes](docs/releases/1.2.0-beta.md)
 
-**Rainy Studio 1.1.0-beta** is a Windows editor for the **Wobkey Rainy 75 Pro**. Use factory firmware V0111 to record macros, remap keys and control 18 built-in effects. With Rainy Studio V9.2, you can also paint individual keys and save up to five lighting mixes for playback over USB or 2.4 GHz with the app closed.
+**Rainy Studio 1.2.0-beta** is a Windows editor for the **Wobkey Rainy 75 Pro**. Use factory firmware V0111 to record macros, remap keys and control 18 built-in effects. With Rainy Studio V10, you can also paint individual keys and save up to five lighting mixes for playback over USB or 2.4 GHz with the app closed.
 
 ![A rainbow wave flows across a Rainy75 Pro as keypresses send ripples of light across the keys](docs/img/lighting.gif)
 
@@ -26,7 +26,7 @@
 
 ## Features
 
-- 35 animations: flowing colors, key reactions, an equalizer, system load. Plus the 18 factory ones.
+- 48 animations: flowing colors, a night city, a black hole, key reactions, a light show to your music, system load. Plus the 18 factory ones.
 - 15 ready-made mixes and a constructor with up to six layers. Drag to reorder colors and undo layer edits.
 - Per-key painting, gradients, saved profiles, .rainy files to share a look.
 - Key remapping on the main and Fn layers.
@@ -69,19 +69,19 @@ Use **Settings → Configurations → Macros** to transfer macros. Imported macr
 
 The app starts in the language of your Windows if it knows it, otherwise in English. You can change it in the settings.
 
-## Save a mix on V9
+## Save a mix on V9 and V10
 
 In the constructor, save to the keyboard, choose a slot and keep the keyboard powered for at least five seconds after saving. Assign Fn + 1 through Fn + 5 to switch mixes. Existing bindings are preserved. Press the active combination again to return to the built-in effect. Audio and system load effects still need the app.
 
 ## Firmware
 
-This build includes **V9.2**. If V9.2 is already installed, update only the app. App updates never flash the keyboard automatically.
+This build includes **V10**. The 13 animations added in 1.2.0 need it. Everything else also works on V9.2, so updating the firmware is up to you. App updates never flash the keyboard automatically.
 
 This repository does not contain Wobkey's firmware. It holds only our add-on, and the app takes the factory image from the official file.
 
 1. Open the firmware section on the [Wobkey website](https://www.wobkey.com/pages/rainy_75_support) and download RGB Firmware for Standard/Pro. Do not run it.
 2. The setup assistant opens on the first start. Later you find it in Settings → Device. Click Choose file… and pick the downloaded file.
-3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `2ecb03ff`.
+3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `2a239230`.
 
 An interrupted update can disable the keyboard. [Recovery over SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) needs a hardware programmer. The receiver keeps its own firmware.
 
