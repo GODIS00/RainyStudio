@@ -6,6 +6,10 @@
 
 **Rainy Studio 1.1.0-beta** is a Windows editor for the **Wobkey Rainy 75 Pro**. Use factory firmware V0111 to record macros, remap keys and control 18 built-in effects. With Rainy Studio V9.2, you can also paint individual keys and save up to five lighting mixes for playback over USB or 2.4 GHz with the app closed.
 
+![Rainy75 Pro lighting preview cycling through Aurora and stars, Volcano and Cyberpunk](docs/img/lighting.gif)
+
+Try **Aurora and stars**, **Volcano** and **Cyberpunk** in [Layer studio](https://rainy.godisko.fun/guide/#layers) under **Open → Ready-made mixes**.
+
 | Effects | Layer studio |
 |---|---|
 | ![Effects](docs/img/effects-en.png) | ![Layer studio](docs/img/constructor-en.png) |
