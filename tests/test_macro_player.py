@@ -2,9 +2,10 @@
 import ctypes
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import macro_player
+import macro_recorder
 import macros
 from macro_player import CODES, Player
 from macro_recorder import Recorder, code_of, tidy
@@ -182,6 +183,15 @@ class Playing(unittest.TestCase):
         self.f.settle()
         self.assertEqual(len(self.f.out), 2)
 
+    def test_the_wheel_stops_too(self):
+        f = Fake()
+        f.player.bind([macro(down(0xE0), {"do": "wheel", "by": 100}, up(0xE0))])
+        f.player.fire(F13)
+        f.after(4)
+        f.player.close()
+        self.assertEqual((f.player.runs, f.down()), ({}, set()))
+        self.assertLess(len(f.out), 50)
+
     def test_side_by_side(self):
         self.f.player.bind([macro(down(4), pause(60), up(4)), macro(key(5), ident=2, code=F14)])
         self.f.player.fire(F13)
@@ -286,6 +296,17 @@ class Recording(unittest.TestCase):
                     elif step["do"] == "up":
                         left.remove(step["code"])
                 self.assertEqual(left, [])
+
+    def test_held_before_the_recording(self):
+        """Ctrl was down when the button was clicked, and it repeats itself. Windows has to see its end."""
+        r, ctrl = Recorder(), (0xA2, 0x1D, False)
+        with patch.object(macro_recorder.ctypes, "windll", Mock()), patch.object(macro_recorder, "is_down", lambda vk: vk == 0xA2, create=True):
+            self.assertTrue(r.start())
+        self.assertFalse(r.feed(*ctrl, True, 10))
+        self.assertFalse(r.feed(*ctrl, False, 40))
+        self.assertTrue(r.feed(*ctrl, True, 50))  # pressed again it is a step
+        self.assertTrue(r.feed(*ctrl, False, 60))
+        self.assertEqual(r.events, [(50, 0xE0, True), (60, 0xE0, False)])
 
     def test_feed(self):
         r = Recorder()

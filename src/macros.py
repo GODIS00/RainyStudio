@@ -222,6 +222,10 @@ def split(raw):
     return parts + [b""] * (SLOTS - len(parts))
 
 
+def join(parts):
+    return (b"\0".join(parts) + b"\0").ljust(SIZE, b"\0")
+
+
 def place_of(code):
     return BOARD if code in range(FIRST, FIRST + SLOTS) else PC if code in TRIGGERS else None
 
@@ -254,10 +258,11 @@ class Store:
         self.path = path
         self.items = []
         self.sent = b""       # the keyboard's memory as it was seen last
+        self.planned = b""    # and as a write that has not been confirmed would leave it
         self.broken = False   # the file could not be understood and was put aside
         self.blocked = None   # it could not even be read: never write over it
         try:
-            self.items, self.sent = self.read()
+            self.items, self.sent, self.planned = self.read()
         except FileNotFoundError:
             pass
         except (ValueError, TypeError, KeyError, AttributeError):
@@ -270,8 +275,8 @@ class Store:
         data = read_json(self.path, FILE)
         if data["version"] != 1 or not isinstance(data["macros"], list) or len(data["macros"]) > 5 * LIMIT:
             raise ValueError(BAD)
-        sent = bytes.fromhex(data["sent"])
-        if len(sent) not in (0, SIZE):
+        sent, planned = bytes.fromhex(data["sent"]), bytes.fromhex(data.get("planned", ""))
+        if {len(sent), len(planned)} - {0, SIZE}:
             raise ValueError(BAD)
         items, seen = [], set()
         for item in data["macros"]:
@@ -284,12 +289,12 @@ class Store:
                 raise ValueError(BAD)
             seen |= taken | {-macro["id"]}
             items.append(macro)
-        return items, sent
+        return items, sent, planned
 
     def save(self):
         if self.blocked:
             raise OSError(self.blocked)
-        data = {"version": 1, "sent": self.sent.hex(), "macros": self.items}
+        data = {"version": 1, "sent": self.sent.hex(), "planned": self.planned.hex(), "macros": self.items}
         if len(json.dumps(data)) > FILE:
             raise ValueError("Макросы слишком большие. Сократи текст.")
         write_profile(self.path, data)
@@ -373,7 +378,7 @@ class Store:
         macro.update(new)
         try:
             self.save()
-        except ValueError:
+        except (ValueError, OSError):
             macro.clear()
             macro.update(old)
             raise
@@ -407,11 +412,18 @@ class Store:
     def used(self):
         return sum(len(self.bytes_of(m)) for m in self.onboard())
 
-    def image(self, codes):
+    def parts(self, codes, raw=b""):
+        """What the memory has to hold, macro by macro."""
         parts = [b""] * SLOTS
-        for m in self.onboard():
-            parts[codes[m["id"]] - FIRST] = self.bytes_of(m)
-        return (b"\0".join(parts) + b"\0").ljust(SIZE, b"\0")
+        for m in self.items:
+            if place_of(codes.get(m["id"])) != BOARD:
+                continue
+            n = codes[m["id"]] - FIRST
+            if m["place"] == PC:
+                parts[n] = split(raw)[n]  # the program has no key for it yet
+            elif m["steps"] or "raw" in m:
+                parts[n] = self.bytes_of(m)
+        return parts
 
     def pending(self, raw):
         """Does the keyboard still have to learn something?"""
@@ -419,7 +431,7 @@ class Store:
             return True
         if any(not self.settled(m) for m in self.onboard()):
             return True
-        return split(self.image({m["id"]: m["code"] for m in self.items})) != split(raw)
+        return self.parts({m["id"]: m["code"] for m in self.items}) != split(raw)
 
     def adopt(self, raw):
         """Looks at what the keyboard holds. Macros nobody here knows come into the list.
@@ -429,6 +441,8 @@ class Store:
         known = {m["code"] - FIRST for m in self.items if place_of(m["code"]) == BOARD}
         known |= {m["next"] - FIRST for m in self.items if place_of(m.get("next")) == BOARD}
         now, before = split(raw), split(self.sent)
+        if self.planned and now == split(self.planned):
+            before = now  # our own write, the link broke before the keys were done
         conflict = any(now[n] != before[n] for n in known)
         fresh = [n for n in range(SLOTS) if now[n] and n not in known]
         for n in fresh:
@@ -458,7 +472,7 @@ class Store:
             except ValueError:
                 m["steps"] = []
             m.update(place=BOARD, repeat="once", raw=part.hex())
-        self.sent = raw
+        self.sent, self.planned = raw, b""
         self.save()
 
     def plan(self, codes, raw, home, assign=None, clear=None, remove=None):
@@ -467,7 +481,9 @@ class Store:
         items = [m for m in self.items if m["id"] != remove]
         layout = {layer: list(codes[layer]) for layer in (0, 1)}
         ours = {c for m in self.items for c in (m["code"], m.get("next")) if c is not None}
-        foreign = set()
+        # What a macro in the keyboard presses must not start one of the program.
+        pressed = {s["code"] for m in items if m["place"] == BOARD for s in m["steps"] if s.get("code") in TRIGGERS}
+        foreign = set(pressed)
         for code in (*layout[0], *layout[1]):
             basic = code & 0xFF if native.combo(code) else code
             if code not in ours:
@@ -476,19 +492,20 @@ class Store:
         for m in items:
             if not (m["place"] == BOARD and (m["steps"] or "raw" in m) or m["code"] is not None or assign and assign[0] == m["id"]):
                 continue
-            wanted = next((c for c in (m.get("next"), m["code"]) if place_of(c) == m["place"]), None)
+            wanted = next((c for c in (m.get("next"), m["code"]) if place_of(c) == m["place"] and c not in pressed), None)
             new[m["id"]] = wanted
+        late = None  # why one of them has to wait
         for m in items:
             if m["id"] in new and new[m["id"]] is None:
                 room = range(FIRST, FIRST + SLOTS) if m["place"] == BOARD else TRIGGERS
                 free = [c for c in room if c not in ours and c not in new.values()]
                 free = [c for c in free if c not in foreign] or (free if m["place"] == BOARD else [])
                 if not free:
-                    raise ValueError("В клавиатуре заняты все 16 мест для макросов" if m["place"] == BOARD
-                                     else "Заняты все клавиши F13–F24, которыми запускаются макросы программы")
-                new[m["id"]] = free[0]
-        if sum(len(self.bytes_of(m)) for m in items if m["place"] == BOARD) > ROOM:
-            raise ValueError("Макросы не помещаются в клавиатуру. Сократи их или переведи один в программу.")
+                    late = ("В клавиатуре заняты все 16 мест для макросов" if m["place"] == BOARD
+                            else "Заняты все клавиши F13–F24, которыми запускаются макросы программы")
+                    if assign and assign[0] == m["id"]:
+                        raise ValueError(late)
+                new[m["id"]] = free[0] if free else m["code"]  # without a place it stays as it is
         moves = {}
         for m in self.items:
             for code in (m["code"], m.get("next")):
@@ -504,20 +521,25 @@ class Store:
             layout[assign[1]][assign[2]] = new[assign[0]]
         keep, self.items = self.items, items
         try:
-            image = self.image(new)
+            parts = self.parts(new, raw)
         finally:
             self.items = keep
-        if split(image) == split(raw):
-            image = raw  # nothing new for the memory, leave it alone
+        if sum(map(len, parts)) > ROOM:
+            raise ValueError("Макросы не помещаются в клавиатуру. Сократи их или переведи один в программу.")
+        # Nothing new for the memory: leave it alone.
+        image = raw if parts == split(raw) else join(parts)
+        keys = [(layer, i, codes[layer][i], layout[layer][i]) for layer in (0, 1) for i in range(81)
+                if codes[layer][i] != layout[layer][i]]
+        if late and image is raw and not keys and remove is None:
+            raise ValueError(late)
         # Noted before the first byte goes out: if the link breaks half way, the next
         # try uses the same codes and finds the keys that have them already.
         for m in items:
             if m["id"] in new and new[m["id"]] != m["code"]:
                 m["next"] = new[m["id"]]
+        self.planned = image
         self.save()
-        return {"expected": raw, "image": image, "codes": new, "remove": remove,
-                "keys": [(layer, i, codes[layer][i], layout[layer][i]) for layer in (0, 1) for i in range(81)
-                         if codes[layer][i] != layout[layer][i]]}
+        return {"expected": raw, "image": image, "codes": new, "remove": remove, "keys": keys}
 
     def done(self, plan):
         """The keyboard has confirmed the plan."""
@@ -526,5 +548,5 @@ class Store:
             m.pop("next", None)
             if m["id"] in plan["codes"]:
                 m["code"] = plan["codes"][m["id"]]
-        self.sent = plan["image"]
+        self.sent, self.planned = plan["image"], b""
         self.save()

@@ -349,6 +349,73 @@ class Page(unittest.TestCase):
             self.p.remove()
         self.assertEqual((self.p.store.items, self.memory()[0], self.p.middle.currentIndex()), ([], b"", 0))
 
+    def test_nothing_changes_a_macro_that_is_leaving(self):
+        """Removing takes the keyboard a moment. What is done meanwhile must not hit the next macro."""
+        p = self.p
+        self.w.switch(self.w.MACROS)
+        a, b = self.make(key(4)), self.make(key(5), idx=21)
+        p.list.setCurrentRow(0)
+        jobs, self.submit = [], lambda *job: jobs.append(job)
+        with patch.object(QMessageBox, "question", return_value=YES):
+            p.remove()
+        self.assertFalse(p.record_button.isEnabled() or any(adder.isEnabled() for adder in p.adders))
+        p.record()
+        self.assertFalse(p.recorder.active or p.edit([key(9)]) or p.insert(key(9)))
+        p.list.setCurrentRow(1)  # the other one is free
+        self.assertTrue(p.record_button.isEnabled())
+        p.list.setCurrentRow(0)
+        p.lost()  # it did not work: the macro is still ours
+        self.assertTrue(p.edit([key(6)]))
+        del self.submit
+        self.submit("macros")
+        with patch.object(QMessageBox, "question", return_value=YES):
+            p.remove()
+        self.assertEqual((p.store.items, p.macro, b["steps"]), ([b], b, [key(5)]))
+        self.assertNotIn(a, p.store.items)
+
+    def test_nothing_is_lost_while_the_link_is_searched(self):
+        """Without a cable the page is filled again every few seconds."""
+        p = self.p
+        self.w.switch(self.w.MACROS)
+        self.make(key(4), key(5), key(6), key(7), place=PC, repeat="toggle")
+        gap = p.gap[1]
+        gap.hasFocus = lambda: True
+        gap.lineEdit().setText("700")
+        self.breaks = "probe"
+        self.submit("probe")
+        self.assertIn("700", gap.lineEdit().text())
+        del gap.hasFocus
+        p.steps.setCurrentRow(0)
+        p.steps.carried.emit(0, 1)
+        self.breaks = "probe"
+        self.submit("probe")
+        p.steps.carried.emit(1, 2)
+        p.steps.dropped.emit()
+        self.assertEqual([s["code"] for s in p.macro["steps"]], [5, 6, 4, 7])
+
+    def test_keys_of_the_program_are_not_offered(self):
+        p = self.p
+        self.w.switch(self.w.MACROS)
+        taken = self.make(text("ж"))["code"]
+        p.create()
+        menu = macro_page.QMenu()
+        p.catalog(menu, None)
+        names = {a.text() for part in menu.findChildren(macro_page.QMenu) for a in part.actions()}
+        self.assertEqual((native.name(taken) in names, native.name(taken + 1) in names), (False, True))
+
+    def test_long_text(self):
+        """A step holds 2000 signs. More of them make more steps, and signs nobody can type are left out."""
+        p = self.p
+        self.w.switch(self.w.MACROS)
+        p.create()
+        with patch.object(macro_page.QInputDialog, "getMultiLineText", return_value=("x" * 4000 + "\x0by", True)):
+            p.adders[2].click()
+        self.assertEqual([len(s["text"]) for s in p.macro["steps"]], [2000, 2000, 1])
+        p.steps.setCurrentRow(2)
+        with patch.object(macro_page.QInputDialog, "getMultiLineText", return_value=("z" * 2001, True)):
+            p.edit_step()
+        self.assertEqual([len(s["text"]) for s in p.macro["steps"]], [2000, 2000, 2000, 1])
+
     def test_system_key(self):
         self.w.switch(self.w.MACROS)
         self.p.create()

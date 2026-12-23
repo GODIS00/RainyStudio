@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import macros
 from macros import BOARD, FIRST, PC, Store, decode, encode, split
@@ -118,8 +119,8 @@ class Copy(unittest.TestCase):
         self.store.save()
         return macro
 
-    def write(self, **more):
-        """What the keyboard does with a plan."""
+    def write(self, waits=False, **more):
+        """What the keyboard does with a plan. waits: one of the macros found no room."""
         plan = self.store.plan(self.codes, self.raw, self.home, **more)
         self.assertEqual(plan["expected"], self.raw)
         layers = {n: list(codes) for n, codes in self.codes.items()}
@@ -129,7 +130,7 @@ class Copy(unittest.TestCase):
         self.codes = {n: tuple(codes) for n, codes in layers.items()}
         self.raw = plan["image"]
         self.store.done(plan)
-        self.assertFalse(self.store.pending(self.raw))
+        self.assertEqual(self.store.pending(self.raw), waits)
         return plan
 
     def test_write_and_reload(self):
@@ -186,7 +187,8 @@ class Copy(unittest.TestCase):
         layer, idx, old, new = plan["keys"][0]
         self.codes[layer] = self.codes[layer][:idx] + (new,) + self.codes[layer][idx + 1:]
         self.store = Store(self.path)  # and the program was started again
-        self.assertTrue(self.store.adopt(self.raw))
+        self.assertTrue(Store(self.path).adopt(b"zz\0".ljust(512, b"\0")))  # that was somebody else
+        self.assertFalse(self.store.adopt(self.raw))  # and this was us
         self.write()
         self.assertEqual((self.codes[0][7], self.codes[0][8]), (new, new))
         self.assertEqual(self.store.items[0]["code"], new)
@@ -238,6 +240,54 @@ class Copy(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.plan(self.codes, self.raw, self.home, assign=(self.store.items[14]["id"], 0, 60))
 
+    def test_a_seventeenth_waits(self):
+        """There is no room for it. The others can be written and removed all the same."""
+        self.home = lambda layer, idx: 0x29
+        for n in range(16):
+            self.add(key(4 + n))
+        self.write()
+        late, (first, second) = self.add(key(30)), self.store.items[:2]
+        for more in ({}, {"assign": (late["id"], 0, 5)}):
+            with self.assertRaises(ValueError):
+                self.store.plan(self.codes, self.raw, self.home, **more)
+        self.write(waits=True, assign=(second["id"], 0, 7))
+        self.assertEqual((self.codes[0][7], late["code"]), (FIRST + 1, None))
+        self.write(waits=True, remove=first["id"])
+        self.assertEqual((split(self.raw)[0], late["code"]), (b"", None))
+        self.write()
+        self.assertEqual((split(self.raw)[0], late["code"]), (TAP + b"\x1e", FIRST))
+
+    def test_no_key_left_in_the_program(self):
+        """F13 to F24 are all taken: a macro that should move there stays as it was."""
+        self.home = lambda layer, idx: 0x29
+        for n in range(12):
+            self.write(assign=(self.add(text("ж"), place=PC)["id"], 0, n))
+        m = self.add(key(4))
+        self.write(assign=(m["id"], 0, 20))
+        m.update(place=PC, steps=[text("ж")])
+        with self.assertRaises(ValueError):
+            self.store.plan(self.codes, self.raw, self.home)
+        self.write(waits=True, remove=self.store.items[0]["id"])
+        self.assertEqual((m["code"], self.codes[0][20], split(self.raw)[0]), (FIRST, FIRST, TAP + b"\x04"))
+        self.write()
+        self.assertEqual((m["code"], self.codes[0][20], split(self.raw)[0]), (0x68, 0x68, b""))
+
+    def test_the_keyboard_starts_no_macro_of_the_program(self):
+        """A macro in the keyboard may press F13. Then F13 is no key for the program."""
+        self.add(key(0x68))
+        m = self.add(text("ж"), place=PC)
+        self.write(assign=(m["id"], 0, 7))
+        self.assertEqual((m["code"], self.codes[0][7]), (0x69, 0x69))
+        self.add(key(0x69))  # this one came later, from a file
+        self.write()
+        self.assertEqual((m["code"], self.codes[0][7]), (0x6A, 0x6A))
+
+    def test_a_change_that_was_not_saved(self):
+        m = self.add(key(4))
+        with patch("macros.write_profile", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.store.edit(m, [key(5)])
+        self.assertEqual(m["steps"], [key(4)])
+
     def test_changed_elsewhere(self):
         a, b = self.add(key(4)), self.add(key(5))
         self.write()
@@ -288,10 +338,12 @@ class Copy(unittest.TestCase):
     def test_damaged_file(self):
         self.add(key(4))
         good = json.loads(self.path.read_text("utf-8"))
+        self.path.write_text(json.dumps({k: v for k, v in good.items() if k != "planned"}), "utf-8")  # from 1.1.0
+        self.assertEqual(Store(self.path).items, good["macros"])
         for change in ({"macros": 5}, {"macros": [{}]}, {"version": 2}, {"macros": good["macros"] * 2},
                        {"macros": [{**good["macros"][0], "code": 5}]}, {"macros": [{**good["macros"][0], "steps": [pause(0)]}]},
                        {"macros": [{**good["macros"][0], "raw": "zz"}]},
-                       {"macros": [{**good["macros"][0], "steps": [text("ж")]}]}, {"sent": "00"}):
+                       {"macros": [{**good["macros"][0], "steps": [text("ж")]}]}, {"sent": "00"}, {"planned": "00"}):
             self.path.write_text(json.dumps({**good, **change}), "utf-8")
             store = Store(self.path)
             self.assertEqual(store.items, [], change)

@@ -5,7 +5,7 @@ import ctypes
 import time
 from ctypes import wintypes
 
-from macro_player import CODES
+from macro_player import CODES, is_down
 from macros import KEYS, MODS, PAUSE, TRIGGERS, combine
 from pages import VK_TO_HID
 
@@ -74,6 +74,7 @@ class Recorder:
 
     def __init__(self):
         self.events, self.down = [], {}
+        self.before = set()  # keys that were down when the recording began
         self.active = False
         self.last = 0.0  # when something came last
         self.hook = None
@@ -84,7 +85,7 @@ class Recorder:
         return len(self.events) >= self.LIMIT
 
     def begin(self):
-        self.events, self.down = [], {}
+        self.events, self.down, self.before = [], {}, set()
         self.last = time.monotonic()
         self.active = True
 
@@ -96,6 +97,10 @@ class Recorder:
         if not self.active:
             return False
         ident = (vk, scan, extended)
+        if vk in self.before:  # held since then, it still repeats itself
+            if not pressed:
+                self.before.discard(vk)
+            return False
         if not pressed and ident not in self.down:
             return False  # it went down before the recording: let Windows see the end of it
         self.last = time.monotonic()
@@ -119,6 +124,7 @@ class Recorder:
         kernel.GetModuleHandleW.restype = ctypes.c_void_p
         self.begin()
         self.hook = user.SetWindowsHookExW(13, self.proc, kernel.GetModuleHandleW(None), 0)
+        self.before = {vk for vk in range(8, 256) if is_down(vk)}
         if not self.hook:
             self.end()
         return bool(self.hook)

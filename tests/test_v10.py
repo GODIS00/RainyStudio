@@ -75,6 +75,23 @@ class CatalogTests(unittest.TestCase):
                         self.assertGreater(len(frames), 5)
                 effect.reset()
 
+    def test_colours_may_go_while_it_plays(self):
+        """A palette of two instead of six in the middle of an effect."""
+        ears = Mock(bass=0.5, level=0.5, read=lambda: [0.5] * 16)
+        for effect in fx.EFFECTS:
+            with self.subTest(effect=effect.id):
+                c = fx.Ctx()
+                c.p, c.audio, c.dt, c.t, c.u = {p.key: p.default for p in effect.params}, ears, 0.1, 0.0, 0.0
+                c.drawing, c.stats = [(90, 90, 90)] * 81, Mock(read=lambda: (0.5, 0.5))
+                effect.reset()
+                self.addCleanup(effect.reset)
+                for n in range(240):
+                    c.stops = [fx.rgb("#%02x8040" % (40 * k)) for k in range(6 if n % 80 < 40 else 1)]
+                    c.t += c.dt
+                    c.u += c.dt
+                    c.presses = [n % 81] if n % 9 == 0 else []
+                    self.assertEqual(len(effect.render(c)), 81)
+
     def test_what_a_mix_needs(self):
         old, new = layers.layer("fire", 100, 0), layers.layer("garland", 100, 0)
         self.assertEqual((mix.needs([old]), mix.needs([old, new])), (8, 10))
@@ -149,6 +166,15 @@ class OldFirmwareTests(unittest.TestCase):
         self.assertTrue(self.e.streaming)
         self.assertEqual(self.e.pc_kind(), fx.EFFECTS.index(fx.BY_ID["garland"]))
         self.e.stop()
+
+    def test_a_link_that_drops_behind_an_answer(self):
+        """The answer arrives when the link is gone already: version 0 says nothing about the firmware."""
+        self.answer(9)
+        self.w.resume_effect = "garland"
+        self.answer(0)
+        QApplication.processEvents()
+        self.assertEqual(self.enabled("garland"), (False, TIP))
+        self.assertFalse(self.e.streaming)
 
     def test_an_old_effect_goes_on(self):
         self.answer(10)

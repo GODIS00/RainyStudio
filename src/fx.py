@@ -1433,7 +1433,7 @@ class City(Effect):
                 self.on[i] = random.random() < share
                 if self.on[i]:
                     self.shade[i] = random.randrange(len(c.stops))
-            self.buf[i] = mix(self.buf[i], c.stops[self.shade[i]] if self.on[i] else BLACK, k)
+            self.buf[i] = mix(self.buf[i], c.stops[self.shade[i] % len(c.stops)] if self.on[i] else BLACK, k)
         if random.random() < c.dt * s * p["cars"] * 0.14 and len(self.cars) < 8:
             d = random.choice((-1, 1))
             self.cars.append([-2.5 if d > 0 else WIDTH + 2.5, d, random.uniform(3.5, 6.5)])

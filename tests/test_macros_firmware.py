@@ -197,7 +197,7 @@ class Firmware(unittest.TestCase):
         store.items = []
         store.add("walk", steps=[down(0x1A), pause(500), up(0x1A)], code=macros.FIRST)
         store.add("hit", steps=[key(9)], code=macros.FIRST + 1)
-        native.write_macros(self.dev, store.image({1: macros.FIRST, 2: macros.FIRST + 1}))
+        native.write_macros(self.dev, macros.join(store.parts({1: macros.FIRST, 2: macros.FIRST + 1})))
         self.dev.key(macros.FIRST, 1)
         self.assertEqual([k[1:] for k in self.dev.run(100)], [(0, 0x1A, True)])
         self.dev.key(macros.FIRST, 0)

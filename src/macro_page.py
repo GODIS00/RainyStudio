@@ -327,6 +327,8 @@ class MacroPage(QWidget):
                 self.name.setText(m["name"])
             self.places[m["place"]].setChecked(True)
             for field, value in ((self.count[1], m["count"]), (self.gap[1], m["gap"])):
+                if field.hasFocus() and field.text() != field.textFromValue(field.value()):
+                    continue  # somebody is typing
                 with QSignalBlocker(field):
                     field.setValue(value)
             self.repeat.setCurrentIndex(self.repeat.findData(m["repeat"]))
@@ -335,7 +337,8 @@ class MacroPage(QWidget):
             for part in self.gap:
                 part.setVisible(m["repeat"] != "once")
             self.keys.setText(self.where(m))
-            self.show_steps(m["steps"])
+            if self.order is None:  # not while one of them is dragged
+                self.show_steps(m["steps"])
         self.views[self.view.currentIndex()].setChecked(True)
         self.layers[self.layer].setChecked(True)
         self.paint_keys()
@@ -367,7 +370,7 @@ class MacroPage(QWidget):
         """What can be pressed now."""
         m, row = self.macro, self.steps.currentRow()
         recording = self.recorder.active
-        locked = self.sealed()
+        locked = self.sealed() or self.leaving()
         for b in (self.pen, self.twin, self.bin):
             b.setVisible(self.view.currentIndex() == 0)
             b.setEnabled(not recording and row >= 0)
@@ -395,6 +398,12 @@ class MacroPage(QWidget):
     def sealed(self):
         """Another program wrote it, and nobody here can read its steps."""
         return bool(self.macro) and "raw" in self.macro and not self.macro["steps"]
+
+    removing = None  # the number of the macro the last write takes away
+
+    def leaving(self):
+        """The keyboard is just forgetting this one."""
+        return self.working and bool(self.macro) and self.macro["id"] == self.removing
 
     def advise(self):
         """One or two sentences about the macro on screen, the most useful ones."""
@@ -479,7 +488,7 @@ class MacroPage(QWidget):
 
     def edit(self, steps=None, **more):
         """Every change of a macro goes through here: undo, the file, the player."""
-        if self.macro is None or self.recorder.active:
+        if self.macro is None or self.recorder.active or self.leaving():
             return False
         before, moved = deepcopy(self.macro), []
         if not self.saved(lambda: moved.append(self.store.edit(self.macro, steps, **more))):
@@ -552,10 +561,10 @@ class MacroPage(QWidget):
             return True
         return False
 
-    def replace(self, step):
+    def replace(self, *steps):
         row = self.steps.currentRow()
         if 0 <= row < len(self.macro["steps"]):
-            self.edit([*self.macro["steps"][:row], step, *self.macro["steps"][row + 1:]])
+            self.edit([*self.macro["steps"][:row], *steps, *self.macro["steps"][row + 1:]])
 
     def double_step(self):
         if self.steps.currentRow() >= 0:
@@ -596,7 +605,8 @@ class MacroPage(QWidget):
     def catalog(self, menu, call):
         """All keys a macro can press, by their groups."""
         for group, entries in native.CATALOG.items():
-            keys = [(c, n) for c, n in entries if c in macros.KEYS and (c not in TRIGGERS or self.macro["place"] == BOARD)]
+            keys = [(c, n) for c, n in entries if c in macros.KEYS and (
+                c not in TRIGGERS or self.macro["place"] == BOARD and self.store.title(c) is None)]
             if keys:
                 sub = menu.addMenu(tr(group))
                 for code, name in keys:
@@ -613,8 +623,10 @@ class MacroPage(QWidget):
         return QInputDialog.getInt(self, tr("Пауза"), tr("Сколько миллисекунд ждать"), value, 1, macros.PAUSE, 10)
 
     def ask_text(self, value):
+        """The steps that type it. A long text needs more than one."""
         words, ok = QInputDialog.getMultiLineText(self, tr("Текст"), tr("Что напечатать"), value)
-        return words.replace("\r\n", "\n"), ok
+        words = "".join(c for c in words if c >= " " or c in "\n\t") if ok else ""
+        return [{"do": "text", "text": words[i:i + macros.LETTERS]} for i in range(0, len(words), macros.LETTERS)]
 
     def add_pause(self):
         ms, ok = self.ask_pause(self.length[1].value())
@@ -622,9 +634,7 @@ class MacroPage(QWidget):
             self.insert({"do": "pause", "ms": ms})
 
     def add_text(self):
-        words, ok = self.ask_text("")
-        if ok and words:
-            self.insert({"do": "text", "text": words})
+        self.insert(*self.ask_text(""))
 
     def mouse_menu(self, put=None):
         put = put or self.insert
@@ -672,9 +682,8 @@ class MacroPage(QWidget):
             if ok:
                 self.replace({**step, "ms": ms})
         elif kind == "text":
-            words, ok = self.ask_text(step["text"])
-            if ok and words:
-                self.replace({**step, "text": words})
+            if steps := self.ask_text(step["text"]):
+                self.replace(*steps)
         elif kind == "wheel":
             by, ok = QInputDialog.getInt(self, tr("Мышь"), tr("Шагов колеса, вниз с минусом"), step["by"], -100, 100)
             if ok and by:
@@ -707,7 +716,7 @@ class MacroPage(QWidget):
         if self.recorder.active:
             self.finish_recording()
             return
-        if not self.macro or self.sealed() or not self.host.isActiveWindow():
+        if not self.macro or self.sealed() or self.leaving() or not self.host.isActiveWindow():
             return
         self.player.stop_all()
         self.name.clearFocus()
@@ -785,6 +794,7 @@ class MacroPage(QWidget):
         plans = []
         if not self.saved(lambda: plans.append(self.store.plan(self.codes, self.raw, self.home, **what))):
             return
+        self.removing = what.get("remove")
         self.busy(True)
         self.host.native("macros_write", plans[0])
 

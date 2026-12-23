@@ -257,6 +257,8 @@ class Run(threading.Thread):
             time.sleep(REST)
         elif kind == "wheel":
             for _ in range(abs(step["by"])):
+                if self.halt.is_set():
+                    return
                 self.emit(("mouse", WHEEL, 120 if step["by"] > 0 else -120))
                 time.sleep(REST)
         elif kind == "run":

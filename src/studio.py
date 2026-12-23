@@ -1536,7 +1536,9 @@ class Studio(QWidget):
             self.active = active
             was_online = self.online
             self.online = active is not None
-            self.effects.lock(not self.online, self.online and 0 < protocol.LINK.streamer.version < 10)
+            version = protocol.LINK.streamer.version
+            # 0: the link has dropped behind this answer, so nothing new is known about the firmware.
+            self.effects.lock(not self.online, self.online and (version < 10 if version else self.effects.old))
             if had_change or not was_online:
                 self.automation.clear()
                 self.automation.schedule()
