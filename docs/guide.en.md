@@ -6,7 +6,7 @@
 
 With factory firmware V0111, you can use the 18 built-in effects, remap keys, record macros and change the app theme. Per-key colors, Layer studio and the battery indicator require Rainy Studio firmware. This release includes [V10](../README.md#firmware).
 
-![Aurora in the Effects tab with its palette, speed and wave controls](img/effects-en.png)
+![Black hole in the Effects tab with its palette, speed and size controls](img/effects-en.png)
 
 **Built-in effects** run on the keyboard. Changing the effect, brightness or speed takes effect immediately. Rainy Studio reads the LED buffer and smooths the transitions between frames in the preview.
 
