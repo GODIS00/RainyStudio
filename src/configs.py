@@ -31,7 +31,7 @@ def unpack(data):
 
 def read_config(path, kind):
     obj = read_json(path, 8 * 1024 * 1024)
-    if isinstance(obj, dict) and "backup" in obj and kind in ("layout","shortcuts"):
+    if isinstance(obj, dict) and "backup" in obj and kind in ("layout", "shortcuts", "macros"):
         if (set(obj) != {"model","version","backup"} or not isinstance(obj["backup"], dict)
                 or kind not in obj["backup"]):
             raise ValueError("Invalid layout")
@@ -123,12 +123,20 @@ class Transfer:
                     for (edit, combo), (seq, index) in zip(keys.rows, preview):
                         edit.setKeySequence(seq)
                         combo.setCurrentIndex(index)
-                    self.host.switch(3)
+                    self.host.switch(self.host.HOTKEYS)
                     keys.msg.setText(tr("Проверь сочетания и нажми «Сохранить сочетания»"))
                 else:
                     rows = [[e.keySequence().toString(), c.currentData()] for e, c in keys.rows]
                     shortcuts(rows, keys)
                     write_config(path, kind, rows)
+                    self.host.notify(tr("Файл сохранён"))
+                return
+            if kind == "macros":
+                if importing:
+                    self.host.macros.bring(data)
+                    self.host.switch(self.host.MACROS)
+                else:
+                    write_config(path, kind, self.host.macros.store.portable())
                     self.host.notify(tr("Файл сохранён"))
                 return
             target = unpack(data) if importing else ("backup" if kind == "backup" else None)
@@ -145,6 +153,7 @@ class Transfer:
             "language": languages.LANGS[languages.LANG],
             "startup": h.settings_page.startup.currentIndex(),
             "shortcuts": [[e.keySequence().toString(), c.currentData()] for e, c in h.hotkeys.rows],
+            "macros": h.macros.store.portable(),
             "layout": layout, "original_layout": h.fn.backup,
         }
         write_config(path, "backup", data)

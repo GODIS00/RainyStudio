@@ -135,7 +135,7 @@ class WindowTests(unittest.TestCase):
 
     def test_assistant(self):
         a = self.w.assistant
-        self.w.switch(5)
+        self.w.switch(self.w.ASSISTANT)
         self.assertFalse(a.install.isEnabled())
         self.assertEqual(a.stage, 0)
         a.play()
@@ -173,10 +173,10 @@ class WindowTests(unittest.TestCase):
 
     def test_badge(self):
         self.w.open_device()
-        self.assertEqual(self.w.pages.currentIndex(), 5)
+        self.assertEqual(self.w.pages.currentIndex(), self.w.ASSISTANT)
         self.answer("USB", False, 8)
         self.w.open_device()
-        self.assertEqual((self.w.pages.currentIndex(), self.w.settings_page.stack.currentIndex()), (4, 5))
+        self.assertEqual((self.w.pages.currentIndex(), self.w.settings_page.stack.currentIndex()), (self.w.SETTINGS, 5))
         self.w.settings_page.reject()
         self.assertEqual(self.w.pages.currentIndex(), 0)
 
@@ -220,7 +220,7 @@ class WindowTests(unittest.TestCase):
         self.assertIsNone(page.lamp)
 
     def test_keys(self):
-        self.w.switch(4)
+        self.w.switch(self.w.SETTINGS)
         self.w.settings_page.stack.setCurrentIndex(5)
         page = self.w.settings_page.device
         with patch.object(fx.PRESSES, "poll"), patch.object(fx.PRESSES, "held", return_value={3}), \

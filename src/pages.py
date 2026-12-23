@@ -28,6 +28,7 @@ import fx
 import layers
 import mix
 import protocol
+import theme
 from layer_panel import LayerPanel
 from profiles import read_json
 import languages
@@ -186,11 +187,12 @@ class ColorStop(QPushButton):
             painter.drawEllipse(circle)
             if self.underMouse() or self.hasFocus():
                 painter.setBrush(Qt.NoBrush)
-                painter.setPen(QPen(QColor("white"), 1.5))
+                painter.setPen(QPen(theme.color("onSurface"), 1.5))
                 painter.drawEllipse(circle)
-            elif self.colour.lightness() < 65:
+            elif abs(self.colour.lightness() - theme.color("surfaceContainer").lightness()) < 40:
+                # It would melt into the card.
                 painter.setBrush(Qt.NoBrush)
-                painter.setPen(QPen(QColor(255, 255, 255, 85), 1.0))
+                painter.setPen(QPen(theme.color("outline"), 1.0))
                 painter.drawEllipse(circle)
 
 
@@ -374,7 +376,7 @@ class Effects(QWidget):
             header = QListWidgetItem(tr(caption))
             header.setData(Qt.ItemDataRole.UserRole + 1, caption)
             header.setFlags(Qt.ItemFlag.NoItemFlags)
-            header.setForeground(QColor("#6f7180"))
+            header.setForeground(theme.color("faint"))
             f = header.font()
             f.setPixelSize(11)
             header.setFont(f)
@@ -397,7 +399,7 @@ class Effects(QWidget):
                 if effect.group == group:
                     entry(effect.name, ("pc", k))
         nav.addWidget(self.list)
-        self.get = btn("Установить прошивку", lambda: host.switch(5), True)
+        self.get = btn("Установить прошивку", lambda: host.switch(host.ASSISTANT), True)
         self.get.setStyleSheet("padding:7px 8px;")
         self.get.hide()
         nav.addWidget(self.get)
@@ -532,7 +534,7 @@ class Effects(QWidget):
                 item = self.list.item(row)
                 item.setFlags(Qt.ItemFlag.NoItemFlags if locked else
                               Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
-                item.setData(Qt.ItemDataRole.ForegroundRole, QColor("#565865") if locked else None)
+                item.setData(Qt.ItemDataRole.ForegroundRole, theme.color("locked") if locked else None)
                 item.setToolTip(tip)
         self.builder.setEnabled(not locked)
         self.builder.setToolTip(tip)
@@ -540,6 +542,17 @@ class Effects(QWidget):
         self.refresh()
         if not locked and self.host.resume_effect and not self.host.retrying:
             QTimer.singleShot(0, self.host.resume)
+
+    def restyle(self):
+        """The rows that carry a colour of their own, after a change of the look."""
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            data = item.data(Qt.ItemDataRole.UserRole)
+            if data is None:
+                item.setForeground(theme.color("faint"))
+            elif self.locked and isinstance(data, tuple):
+                item.setForeground(theme.color("locked"))
+        self.layers.dim()
 
     def load(self, values):
         """Show the keyboard's settings without sending anything back."""
@@ -1231,6 +1244,7 @@ class KeysPage(QWidget):
         preview.addWidget(side)
         selection.addWidget(text("ВЫБРАНО", "section"))
         self.title = text("Чтение раскладки…", "heading")
+        self.title.setTextFormat(Qt.PlainText)  # a macro may have any name
         self.title.setWordWrap(True)
         selection.addWidget(self.title)
         self.capture_button = btn("Нажать на клавиатуре", self.toggle_capture)
@@ -1262,7 +1276,7 @@ class KeysPage(QWidget):
         cats_host = QWidget()
         cats = FlowLayout(cats_host, 4)
         self.categories = {}
-        for name in CATALOG:
+        for name in (*CATALOG, "Макросы"):
             b = btn(name, lambda n=name: self.show_category(n))
             b.setObjectName("chip")
             b.setCheckable(True)
@@ -1407,7 +1421,7 @@ class KeysPage(QWidget):
             changed = code != self.default(self.layer, i)
             special = self.layer == 1 and code != self.codes[0][i]
             if changed or special:
-                legends[i] = short(code)
+                legends[i] = self.macro_name(code)[:5] or short(code)
             colors.append(
                 "#3fc9b4"
                 if i in protected or (i in system and not changed)
@@ -1424,7 +1438,7 @@ class KeysPage(QWidget):
         return self.codes[self.layer][self.target] if self.codes else None
 
     def pick(self, i):
-        from native import PROTECTED_BY_LAYER, name
+        from native import PROTECTED_BY_LAYER
 
         self.target = i
         self.board.select([i])
@@ -1436,7 +1450,7 @@ class KeysPage(QWidget):
         from native import SYSTEM
 
         state = "   ·   " + tr("защищена") if locked else "   ·   " + tr("системная") if i in SYSTEM[self.layer] else ""
-        self.title.setText(f"{where}{KEYS[i][0]}   →   {tr(name(code))}{state}")
+        self.title.setText(f"{where}{KEYS[i][0]}   →   {self.caption(code)}{state}")
         self.lock(locked)
 
     def lock(self, locked):
@@ -1471,7 +1485,21 @@ class KeysPage(QWidget):
             self.search.blockSignals(True)
             self.search.clear()
             self.search.blockSignals(False)
-        self.fill(CATALOG[category])
+        self.fill(CATALOG[category] if category in CATALOG else self.host.macros.entries())
+
+    def macros_changed(self):
+        if self.categories["Макросы"].isChecked():
+            self.show_category("Макросы")
+
+    def caption(self, code):
+        """The name of what a key does. A macro has the one its owner gave it."""
+        from native import name
+
+        return self.macro_name(code) or tr(name(code))
+
+    def macro_name(self, code):
+        macros = getattr(self.host, "macros", None)  # that page is made after this one
+        return macros and macros.store.title(code) or ""
 
     def searched(self, query):
         from native import CATALOG

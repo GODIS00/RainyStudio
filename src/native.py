@@ -176,7 +176,9 @@ NAMES = {code: name for group in CATALOG.values() for code, name in group}
 MODS = [(0x01, "Ctrl"), (0x02, "Shift"), (0x04, "Alt"), (0x08, "Win")]
 RIGHT = 0x10
 MIXES = range(0x7E40, 0x7E47)  # firmware V9 and up understands them
-MACROS = range(0x7700, 0x7780)  # recorded in VIA
+MACROS = range(0x7700, 0x7780)  # codes for macros in VIA
+PLAYED = range(0x7702, 0x7712)  # the ones this keyboard plays, see macros.py
+MACRO_SIZE = 512
 SHORT = {
     **{0x7E40 + i: f"Mix {i + 1}" for i in range(5)}, 0x7E45: "Mix →", 0x7E46: "Mix",
     0x7820: "On/off", 0x7821: "Эффект", 0x7822: "Эфф −", 0x7823: "Hue +", 0x7824: "Hue −",
@@ -208,8 +210,11 @@ def combo_name(code):
 
 
 def name(code):
+    from languages import tr
     if combo(code):
         return combo_name(code)
+    if code in PLAYED:
+        return f"{tr('Макрос')} {code - PLAYED[0] + 1}"
     return SPECIAL.get(code) or NAMES.get(code) or ACTIONS.get(code) or f"0x{code:04X}"
 
 
@@ -219,6 +224,8 @@ def short(code):
         mods, basic = combo(code)
         marks = "".join(m for bit, m in ((1, "^"), (2, "⇧"), (4, "⌥"), (8, "⊞")) if mods & bit)
         return marks + tr(SHORT.get(basic) or NAMES.get(basic, "?"))[:4]
+    if code in PLAYED:
+        return f"M{code - PLAYED[0] + 1}"
     label = SHORT.get(code) or NAMES.get(code) or SPECIAL.get(code) or f"{code:04X}"
     return tr(label)[:6]
 
@@ -286,6 +293,33 @@ def mapping(dev, layer):
 def write_key(dev, layer, idx, value):
     row, col = divmod(MATRIX.index(idx), 16)
     command(dev, [5, layer, row, col, value >> 8, value & 255], 4)
+
+
+def read_macros(dev):
+    """The memory for macros, all 512 bytes of it."""
+    size = int.from_bytes(command(dev, [13], 1)[1:3], "big")
+    if size != MACRO_SIZE:
+        raise LinkError("Клавиатура не сообщила о памяти для макросов")
+    raw = b""
+    while len(raw) < size:
+        part = min(28, size - len(raw))
+        raw += command(dev, [14, *len(raw).to_bytes(2, "big"), part], 4)[4 : 4 + part]
+    return raw
+
+
+def write_macros(dev, image):
+    """Writes the way VIA does: a mark in the last byte, the blocks, and a zero in the last
+    byte, which makes the keyboard put everything into its flash at once."""
+    if len(image) != MACRO_SIZE or image[-1]:
+        raise ValueError("Invalid macro")
+    last = [15, *(MACRO_SIZE - 1).to_bytes(2, "big"), 1]
+    command(dev, [*last, 0xFF], 4)
+    for at in range(0, MACRO_SIZE - 1, 28):
+        part = image[at : min(at + 28, MACRO_SIZE - 1)]
+        command(dev, [15, *at.to_bytes(2, "big"), len(part), *part], 4)
+    command(dev, [*last, 0], 4)
+    if read_macros(dev) != image:
+        raise LinkError("Макросы не записались. Нажми «Записать» ещё раз.")
 
 
 def mix_keys(dev):
@@ -393,4 +427,24 @@ def execute(dev, action, payload, active):
             ):
                 raise LinkError("Раскладка восстановлена не полностью. Повтори.")
         return mapping(dev, 1), mapping(dev, 0)
+    if action == "macros":
+        return read_macros(dev), mapping(dev, 1), mapping(dev, 0)
+    if action == "macros_write":
+        for layer, idx, _, new in payload["keys"]:
+            if layer not in LAYERS or idx not in range(81) or idx in PROTECTED_BY_LAYER[layer] or new not in range(65536):
+                raise ValueError("Эта клавиша защищена от переназначения")
+        if read_macros(dev) != payload["expected"]:
+            raise LinkError("Макросы в клавиатуре изменились. Обнови и повтори.")
+        layout = {layer: list(mapping(dev, layer)) for layer in LAYERS}
+        if any(layout[layer][idx] != old for layer, idx, old, _ in payload["keys"]):
+            raise LinkError("Назначение изменилось. Сначала обнови раскладку.")
+        # The macros first: a key must never start one that is not there yet.
+        if payload["image"] != payload["expected"]:
+            write_macros(dev, payload["image"])
+        for layer, idx, _, new in payload["keys"]:
+            write_key(dev, layer, idx, new)
+            layout[layer][idx] = new
+        if any(mapping(dev, layer) != tuple(layout[layer]) for layer in LAYERS):
+            raise LinkError("Запись не подтвердилась. Обнови раскладку и проверь.")
+        return payload["image"], tuple(layout[1]), tuple(layout[0])
     raise ValueError("Неизвестная операция")

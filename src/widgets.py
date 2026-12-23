@@ -5,6 +5,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QIcon,
+    QImage,
     QLinearGradient,
     QPainter,
     QPen,
@@ -16,11 +17,11 @@ from PySide6.QtWidgets import (
 
 from profiles import KEYS, PRESETS, mix
 from languages import tr
-from theme import FONT, icon_font
+import theme
+from theme import FONT
 
 NO_PEN = Qt.PenStyle.NoPen
 CENTER = Qt.AlignmentFlag.AlignCenter
-ACCENT = "#a8bbff"
 
 
 def font(size, bold=False):
@@ -43,6 +44,24 @@ def logo():
             source.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         )
     return icon
+
+
+def mark(icon, size):
+    """The logo for the header. Its light letter would not show on a light window."""
+    picture = icon.pixmap(size, size)
+    ink = theme.color("onSurface")
+    if ink.lightness() > 128:
+        return picture
+    image = picture.toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    for y in range(image.height()):
+        for x in range(image.width()):
+            dot = image.pixelColor(x, y)
+            if dot.alpha() and dot.hsvSaturationF() < 0.25:
+                ink.setAlpha(dot.alpha())
+                image.setPixelColor(x, y, ink)
+    picture = QPixmap.fromImage(image)
+    picture.setDevicePixelRatio(image.devicePixelRatio())
+    return picture
 
 
 def key_rects(unit, left, top, gap):
@@ -102,34 +121,21 @@ class Thumbnail(QPushButton):
     def paintEvent(self, event):
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            c = NavButton.colors
             box = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-            p.setBrush(QColor(c.get("secondaryContainer" if self.isChecked() else "surfaceContainer", "#1f2027")))
+            p.setBrush(theme.color("secondaryContainer" if self.isChecked() else "surfaceContainer"))
             if self.isChecked():
-                from theme import qbrush_gradient
-
-                p.setPen(QPen(qbrush_gradient(c, box), 2.2))
+                p.setPen(QPen(theme.color("primary"), 2.2))
             else:
-                p.setPen(
-                    QPen(
-                        QColor(
-                            c.get("primary", ACCENT)
-                            if self.hasFocus()
-                            else c.get("outline", "#4a4b58")
-                            if self.underMouse()
-                            else c.get("outlineVariant", "#2e2f39")
-                        ),
-                        1.2,
-                    )
-                )
+                p.setPen(QPen(theme.color(
+                    "primary" if self.hasFocus() else "outline" if self.underMouse() else "outlineVariant"), 1.2))
             p.drawRoundedRect(box, 13, 13)
             p.setPen(NO_PEN)
-            off = QColor(c.get("surfaceContainerHighest", "#394250"))
+            off = theme.color("surfaceContainerHighest")
             for box, color in zip(key_rects(6.7, 10, 8, 0.65), self.colors):
-                p.setBrush(QColor(color) if color != "#000000" else off)
+                p.setBrush(QColor(color) if color != "#000000" else off)  # LED
                 p.drawRoundedRect(box, 1.3, 1.3)
             p.setFont(font(12, True))
-            p.setPen(QColor(c.get("onSurface", "#edf1ff")))
+            p.setPen(theme.color("onSurface"))
             p.drawText(
                 10, 68, p.fontMetrics().elidedText(tr(self.name) if self.name in PRESETS else self.name, Qt.TextElideMode.ElideRight, self.width() - 20)
             )
@@ -163,7 +169,7 @@ class Picker(QWidget):
             p.setPen(NO_PEN)
             field = QRectF(7, 7, w, h)
             sat = QLinearGradient(7, 0, w + 7, 0)
-            sat.setColorAt(0, QColor("white"))
+            sat.setColorAt(0, QColor("white"))  # LED
             sat.setColorAt(1, QColor.fromHsvF(self.h, 1, 1))
             dim = QLinearGradient(0, 7, 0, h + 7)
             dim.setColorAt(0, QColor(0, 0, 0, 0))
@@ -279,12 +285,12 @@ class Keyboard(QWidget):
             side = max(0.0, min(14.4, body.left() - 1, self.width() - body.right() - 1))
             above = max(0.0, min(5.8, body.top() - 1))
             below = max(0.0, min(18.7, self.height() - body.bottom() - 1))
-            p.setBrush(QColor(0, 0, 0, 14))
+            p.setBrush(theme.color("caseShadow"))
             for i in range(6, 0, -1):
                 k = i / 6
                 p.drawRoundedRect(body.adjusted(-side * k, -above * k, side * k, below * k), 20 + side * k, 20 + side * k)
-            p.setBrush(QColor("#1f2027"))
-            p.setPen(QPen(QColor("#2e2f39"), 1))
+            p.setBrush(QColor(theme.KEY_CASE))
+            p.setPen(QPen(QColor(theme.KEY_EDGE), 1))
             p.drawRoundedRect(body, 20, 20)
             rim = QLinearGradient(body.topLeft(), QPointF(body.left(), body.top() + 40))
             rim.setColorAt(0, QColor(255, 255, 255, 12))
@@ -321,7 +327,7 @@ class Keyboard(QWidget):
             label = KEYS[i][0]
             with QPainter(sprite) as p:
                 p.setRenderHint(QPainter.RenderHint.Antialiasing)
-                p.setPen(QColor("#111113" if dark else "#f5f5f7"))
+                p.setPen(QColor("#111113" if dark else "#f5f5f7"))  # LED
                 if caption and self.unit >= 26:
                     p.setFont(font(max(7, round(self.unit * 0.19)), True))
                     p.drawText(local.translated(0, -self.unit * 0.14), CENTER, label)
@@ -347,12 +353,12 @@ class Keyboard(QWidget):
         lights = self.lights()
         radius = self.unit * 0.14
         legends = getattr(self, "legends", {})
-        unlit = QColor("#2b2c36")
+        unlit = QColor(theme.KEY_OFF)
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.drawPixmap(0, 0, self.layers)
             pressing = getattr(self, "pressing", None) or {}
-            accent = QColor(NavButton.colors.get("primary", "#2ee6ff"))
+            accent = theme.color("primary")
             for i, (rect, light) in enumerate(zip(self.boxes, lights)):
                 lit = light.value() > 8
                 fill = QColor(light) if lit else unlit
@@ -384,12 +390,12 @@ class Keyboard(QWidget):
                     p.drawRoundedRect(rect, radius, radius)
                 if i in self.selection or i == self.hover:
                     p.setBrush(Qt.BrushStyle.NoBrush)
-                    p.setPen(QPen(QColor("#ffffff"), 2 if i in self.selection else 1))
+                    p.setPen(QPen(QColor("#ffffff"), 2 if i in self.selection else 1))  # LED
                     p.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius, radius)
                 luma = 0.299 * fill.red() + 0.587 * fill.green() + 0.114 * fill.blue()
                 p.drawPixmap(rect.topLeft(), self.label_sprite(i, luma > 150, rect, legends.get(i)))
             if self.start is not None and self.mode == "select":
-                accent = QColor(NavButton.colors.get("primary", "#ff3d7f"))
+                accent = theme.color("primary")
                 p.setPen(QPen(accent, 1.4, Qt.PenStyle.DashLine))
                 accent.setAlpha(34)
                 p.setBrush(accent)
@@ -397,7 +403,7 @@ class Keyboard(QWidget):
             note = getattr(self, "note", "")
             if note:
                 p.setFont(font(15, True))
-                p.setPen(QColor("#d9dbe6"))
+                p.setPen(QColor(theme.KEY_NOTE))
                 band = QRectF(self.case.left(), self.case.center().y() - 22, self.case.width(), 44)
                 p.fillRect(band, QColor(21, 22, 27, 220))
                 p.drawText(band, CENTER, note)
@@ -532,59 +538,12 @@ class FlowLayout(QLayout):
         return y + line - rect.y()
 
 
-class NavButton(QAbstractButton):
-    """Material 3 navigation rail destination: an icon in a pill indicator
-    over its label."""
-
-    colors = {}
-
-    def __init__(self, glyph, text):
-        super().__init__()
-        self.glyph = glyph
-        self.setText(text)
-        self.setCheckable(True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedSize(84, 66)
-        self.setAccessibleName(text)
-
-    def paintEvent(self, event):
-        c = self.colors
-        with QPainter(self) as p:
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            pill = QRectF((self.width() - 56) / 2, 6, 56, 32)
-            if self.isChecked():
-                p.setBrush(QColor(c.get("secondaryContainer", "#444")))
-                p.setPen(NO_PEN)
-                p.drawRoundedRect(pill, 16, 16)
-            elif self.underMouse():
-                hover = QColor(c.get("onSurface", "#fff"))
-                hover.setAlphaF(0.08)
-                p.setBrush(hover)
-                p.setPen(NO_PEN)
-                p.drawRoundedRect(pill, 16, 16)
-            icon = QFont(icon_font())
-            icon.setPixelSize(20)
-            p.setFont(icon)
-            p.setPen(QColor(c.get("onSecondaryContainer" if self.isChecked() else "onSurfaceVariant", "#ccc")))
-            p.drawText(pill, CENTER, self.glyph)
-            p.setFont(font(12, True))
-            p.setPen(QColor(c.get("onSurface" if self.isChecked() else "onSurfaceVariant", "#ccc")))
-            p.drawText(QRectF(0, 42, self.width(), 20), CENTER, self.text())
-
-    def enterEvent(self, event):
-        self.update()
-
-    def leaveEvent(self, event):
-        self.update()
-
-
 class SmoothSlider(QSlider):
     """An iOS-like slider: a round white knob with a soft shadow that grows a
     little, with a springy ease, while held; clicks on the track glide the
     knob there; dragging follows the pointer with light smoothing. Keeps the
     QSlider API (valueChanged, sliderReleased, isSliderDown...)."""
 
-    accent = "#0a84ff"
     KNOB = 9.0
 
     def __init__(self, parent=None):
@@ -726,20 +685,17 @@ class SmoothSlider(QSlider):
                 p.setBrush(QBrush(grad))
                 p.drawRoundedRect(track, thick / 2, thick / 2)
             else:
-                p.setBrush(QColor("#32333e"))
+                p.setBrush(theme.color("surfaceContainerHighest"))
                 p.drawRoundedRect(track, thick / 2, thick / 2)
                 fill = QRectF(track.left(), track.top(), max(thick, x - track.left() + self.KNOB * 0.5), thick)
-                if self.isEnabled():
-                    p.setBrush(QColor(self.accent))
-                else:
-                    p.setBrush(QColor("#4a4b58"))
+                p.setBrush(theme.color("primary" if self.isEnabled() else "outline"))
                 p.drawRoundedRect(fill, thick / 2, thick / 2)
             r = self.KNOB * self.scale
             for i, alpha in enumerate((10, 16, 24)):
                 spread = 4 - i * 1.3
                 p.setBrush(QColor(0, 0, 0, alpha))
                 p.drawEllipse(QPointF(x, cy + 1.5), r + spread, r + spread)
-            p.setBrush(QColor("#ffffff") if self.isEnabled() else QColor("#8e8e93"))
+            p.setBrush(theme.color("onPrimary" if self.isEnabled() else "knobLocked"))
             p.drawEllipse(QPointF(x, cy), r, r)
             if self.gradient:
                 # The knob shows the colour under it, as iOS colour sliders do.
@@ -766,12 +722,12 @@ class ConnectionBadge(QLabel):
 
     def paintEvent(self, event):
         online = not self.property("offline")
-        ink = QColor("#48dcad" if online else "#acb0bf")
+        ink = theme.color("onlineInk" if online else "offlineInk")
         with QPainter(self) as p:
             p.setRenderHint(QPainter.Antialiasing)
             p.setRenderHint(QPainter.TextAntialiasing)
             p.setPen(NO_PEN)
-            p.setBrush(QColor("#182e2c" if online else "#282932"))
+            p.setBrush(theme.color("onlineBack" if online else "offlineBack"))
             p.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 10, 10)
             p.setBrush(ink)
             p.drawEllipse(QPointF(13, self.height() / 2), 3, 3)
@@ -799,27 +755,28 @@ class BatteryBadge(QAbstractButton):
 
     def paintEvent(self, event):
         n = 100 if self.charging else self.level  # no level is known until the charger is off
-        color = QColor("#989faa" if n is None else "#fa737d" if n <= 10 else
-                       "#efb460" if n <= 20 else "#53d5a5")
+        color = theme.color("levelUnknown" if n is None else "levelLow" if n <= 10 else
+                            "levelHalf" if n <= 20 else "levelGood")
+        back = theme.color("batteryHover" if self.underMouse() else "batteryBack")
         with QPainter(self) as p:
             p.setRenderHint(QPainter.Antialiasing)
             p.setRenderHint(QPainter.TextAntialiasing)
             p.setPen(NO_PEN)
-            p.setBrush(QColor("#333540" if self.underMouse() else "#252730"))
+            p.setBrush(back)
             p.drawRoundedRect(QRectF(self.rect()).adjusted(.5,.5,-.5,-.5), 9, 9)
-            p.setPen(QPen(QColor("#adb2bf"), 1.3))
+            p.setPen(QPen(theme.color("batteryLine"), 1.3))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(10,9,22,12), 3, 3)
             p.setPen(NO_PEN)
-            p.setBrush(QColor("#adb2bf"))
+            p.setBrush(theme.color("batteryLine"))
             p.drawRoundedRect(QRectF(33.5,13,2,4), 1, 1)
             if n:
                 p.setBrush(color)
                 p.drawRoundedRect(QRectF(12,11,max(1,18*n/100),8), 1.5,1.5)
             if self.charging:
                 p.setBrush(Qt.NoBrush)
-                for ink in ("#252730","#ffffff"):
-                    p.setPen(QPen(QColor(ink), 3.5 if ink=="#252730" else 1.5))
+                for ink, thick in ((theme.color("batteryBack"), 3.5), (theme.color("batteryBolt"), 1.5)):
+                    p.setPen(QPen(ink, thick))
                     p.drawPolyline([QPointF(22,10), QPointF(19,15), QPointF(23,15), QPointF(20,20)])
-            p.setPen(QColor("#ebedf4"))
+            p.setPen(theme.color("batteryInk"))
             p.drawText(QRectF(38,0,self.width()-42,30),Qt.AlignCenter,self.text())

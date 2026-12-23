@@ -1,12 +1,12 @@
 from copy import deepcopy
 from PySide6.QtCore import Qt, QPoint, QSignalBlocker, QSize, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QListWidget,QListWidgetItem,
                                QComboBox,QPushButton,QLabel,QInputDialog,QMenu,QMessageBox)
 import fx
 import layers
 import mix as onboard
 import protocol
+import theme
 from languages import tr
 from profiles import GROUPS
 from widgets import SmoothSlider
@@ -98,9 +98,7 @@ class LayerPanel(QWidget):
         self.back = button(line,"\ue7a7","Отменить   Ctrl+Z",self.undo)
         self.forward = button(line,"\ue7a6","Повторить   Ctrl+Y",self.redo)
         for b in (self.back,self.forward):
-            b.setObjectName("glyph")
-            b.setStyleSheet("QPushButton{padding:2px;font-size:13px;border:none;background:transparent;color:#d5d8e4;}"
-                            "QPushButton:disabled{color:#4b4d59;}")
+            b.setObjectName("tool")
             b.setFixedSize(26,24)
         self.count = QLabel()
         self.count.setObjectName("sub")
@@ -256,7 +254,7 @@ class LayerPanel(QWidget):
                 if row is None:
                     return
                 seen = item["enabled"] and item["opacity"] and item["keys"]
-                row.setData(Qt.ForegroundRole,None if seen else QColor("#7d808e"))
+                row.setData(Qt.ForegroundRole,None if seen else theme.color("unseen"))
                 title = tr(layers.CATALOG[item["effect"]].name)
                 row.setText(title if item["keys"] else title+" · 0")
                 row.setToolTip(title+"\n"+tr("Перетащи слой, чтобы поменять порядок" if item["keys"]

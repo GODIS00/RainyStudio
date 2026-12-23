@@ -821,7 +821,7 @@ class Link:
             return label, active, battery(self.device, self.timeout) if self.streamer.version >= 6 else None
         if action == "mirror":
             return label, active, snapshot(self.device, self.timeout)
-        if action in ("settings", "effects", "fn", "assign", "level", "restore_keys", "color"):
+        if action in VIA_ACTIONS:
             from native import execute
 
             if action == "effects":
@@ -940,12 +940,12 @@ class Link:
 
 LINK = Link()
 # What the factory firmware can do as well.
-VIA_ACTIONS = ("settings", "effects", "level", "color", "fn", "assign", "restore_keys")
+VIA_ACTIONS = ("settings", "effects", "level", "color", "fn", "assign", "restore_keys", "macros", "macros_write")
 TAKEN = "taken"  # the result when a mix key overruled the program
 ACTIONS = (
     "animate", "probe", "send", "reset", "restore", "settings", "effects", "fn", "assign",
     "battery", "mirror", "level", "restore_keys", "color", "keep_mix", "play", "rest",
-    "inspect", "lamp", "slots", "choose", "idle", "mix_keys",
+    "inspect", "lamp", "slots", "choose", "idle", "mix_keys", "macros", "macros_write",
 )
 
 
@@ -962,7 +962,7 @@ def connect(action="probe", frame=None):
         LINK.trouble = LINK.trouble or f"{action} failed: {first}"
         LINK.close()
         # Writes that change persistent state are not repeated blindly.
-        if action in ("assign", "effects", "level", "restore_keys", "color", "keep_mix", "mix_keys", "choose", "idle") or (action == "reset" and frame == "stock"):
+        if action in ("assign", "effects", "level", "restore_keys", "color", "keep_mix", "mix_keys", "choose", "idle", "macros_write") or (action == "reset" and frame == "stock"):
             raise
         try:
             return LINK.run(action, frame)

@@ -629,6 +629,186 @@ def select_language(index):
     Asenna ohjelmisto|PC-tehosteet ja tasostudio tarvitsevat laiteohjelmiston.|Ei vielä tasoja. Paina vasemmalta ”+”.
     Installa firmware|Gli effetti PC e lo studio livelli richiedono il firmware.|Ancora nessun livello. Premi «+» a sinistra.
     """)
+    group("""
+    Макросы|Макрос|Новый макрос|Создать макрос|Удалить макрос|Название макроса|Шаги|Клавиша|Текст|Пауза|Паузы|ПАУЗЫ|ПОВТОР|Повтор макроса|Проверить|мс
+    Macros|Macro|New macro|Create a macro|Delete macro|Macro name|Steps|Key|Text|Pause|Pauses|PAUSES|REPEAT|Macro repeat|Test|ms
+    Makra|Makro|Nowe makro|Utwórz makro|Usuń makro|Nazwa makra|Kroki|Klawisz|Tekst|Pauza|Pauzy|PAUZY|POWTARZANIE|Powtarzanie makra|Wypróbuj|ms
+    Makros|Makro|Neues Makro|Makro erstellen|Makro löschen|Name des Makros|Schritte|Taste|Text|Pause|Pausen|PAUSEN|WIEDERHOLUNG|Makro wiederholen|Testen|ms
+    Macros|Macro|Nouvelle macro|Créer une macro|Supprimer la macro|Nom de la macro|Étapes|Touche|Texte|Pause|Pauses|PAUSES|RÉPÉTITION|Répétition de la macro|Tester|ms
+    Macros|Macro|Nueva macro|Crear una macro|Eliminar macro|Nombre de la macro|Pasos|Tecla|Texto|Pausa|Pausas|PAUSAS|REPETICIÓN|Repetición de la macro|Probar|ms
+    Makrot|Makro|Uusi makro|Luo makro|Poista makro|Makron nimi|Vaiheet|Näppäin|Teksti|Tauko|Tauot|TAUOT|TOISTO|Makron toisto|Kokeile|ms
+    Macro|Macro|Nuova macro|Crea una macro|Elimina macro|Nome della macro|Passi|Tasto|Testo|Pausa|Pause|PAUSE|RIPETIZIONE|Ripetizione della macro|Prova|ms
+    """)
+    group("""
+    В клавиатуре|Через программу|Клавиша не выбрана|Клавиатура не подключена|Память клавиатуры|Записать мои|Взять из клавиатуры|Макросы в клавиатуре отличаются от копии на этом ПК
+    In the keyboard|Through the app|No key chosen|Keyboard not connected|Keyboard memory|Keep mine|Take the keyboard’s|The macros in the keyboard differ from the copy on this PC
+    W klawiaturze|Przez program|Nie wybrano klawisza|Klawiatura nie jest podłączona|Pamięć klawiatury|Zapisz moje|Weź z klawiatury|Makra w klawiaturze różnią się od kopii na tym komputerze
+    In der Tastatur|Über die App|Keine Taste gewählt|Tastatur nicht verbunden|Tastaturspeicher|Meine behalten|Aus der Tastatur|Die Makros in der Tastatur weichen von der Kopie auf diesem PC ab
+    Dans le clavier|Par l’appli|Aucune touche choisie|Clavier non connecté|Mémoire du clavier|Garder les miennes|Prendre celles du clavier|Les macros du clavier diffèrent de la copie sur ce PC
+    En el teclado|Con la app|Tecla sin elegir|Teclado no conectado|Memoria del teclado|Usar las mías|Usar las del teclado|Las macros del teclado difieren de la copia de este PC
+    Näppäimistössä|Sovelluksessa|Näppäintä ei ole valittu|Näppäimistöä ei ole yhdistetty|Näppäimistön muisti|Pidä omani|Ota näppäimistöstä|Näppäimistön makrot eroavat tämän tietokoneen kopiosta
+    Nella tastiera|Tramite l’app|Nessun tasto scelto|Tastiera non collegata|Memoria della tastiera|Tieni le mie|Prendi dalla tastiera|Le macro nella tastiera sono diverse dalla copia su questo PC
+    """)
+    group("""
+    Макрос нажимает клавиши за тебя|Сочетания, текст, щелчки мыши, запуск программ. Одной клавишей.|Щёлкни клавишу, которая запустит макрос. Ещё раз, чтобы убрать.|Много нажатий одной клавишей
+    A macro presses keys for you|Shortcuts, text, mouse clicks, programs. All with one key.|Click the key that will start the macro. Click it again to remove.|Many presses with one key
+    Makro naciska klawisze za ciebie|Skróty, tekst, kliknięcia myszy, programy. Jednym klawiszem.|Kliknij klawisz, który uruchomi makro. Kliknij ponownie, aby usunąć.|Wiele naciśnięć jednym klawiszem
+    Ein Makro drückt Tasten für dich|Kürzel, Text, Mausklicks, Programme. Mit einer Taste.|Klicke die Taste an, die das Makro startet. Noch einmal zum Entfernen.|Viele Anschläge mit einer Taste
+    Une macro appuie sur les touches pour vous|Raccourcis, texte, clics, programmes. Avec une seule touche.|Cliquez sur la touche qui lancera la macro. Encore une fois pour l’enlever.|Plusieurs frappes avec une touche
+    Una macro pulsa las teclas por ti|Atajos, texto, clics, programas. Con una sola tecla.|Haz clic en la tecla que iniciará la macro. Otra vez para quitarla.|Muchas pulsaciones con una tecla
+    Makro painaa näppäimiä puolestasi|Pikanäppäimet, teksti, hiiren napsautukset, ohjelmat. Yhdellä näppäimellä.|Napsauta näppäintä, joka käynnistää makron. Poista napsauttamalla uudelleen.|Monta painallusta yhdellä näppäimellä
+    Una macro preme i tasti per te|Scorciatoie, testo, clic, programmi. Con un solo tasto.|Fai clic sul tasto che avvierà la macro. Ancora una volta per toglierlo.|Tante pressioni con un tasto
+    """)
+    group("""
+    Записать нажатия|Остановить запись|Программа или сайт|Изменить шаг|Дублировать шаг|Удалить шаг   Delete|Держать|Отпустить|Нажать|Другая клавиша
+    Record keys|Stop recording|Program or website|Edit step|Duplicate step|Delete step   Delete|Hold|Release|Press|Another key
+    Nagraj klawisze|Zatrzymaj nagrywanie|Program lub strona|Zmień krok|Powiel krok|Usuń krok   Delete|Przytrzymaj|Puść|Naciśnij|Inny klawisz
+    Tasten aufnehmen|Aufnahme beenden|Programm oder Website|Schritt ändern|Schritt duplizieren|Schritt löschen   Entf|Halten|Loslassen|Drücken|Andere Taste
+    Enregistrer les touches|Arrêter l’enregistrement|Programme ou site|Modifier l’étape|Dupliquer l’étape|Supprimer l’étape   Suppr|Maintenir|Relâcher|Appuyer|Autre touche
+    Grabar teclas|Parar la grabación|Programa o sitio|Editar paso|Duplicar paso|Eliminar paso   Supr|Mantener|Soltar|Pulsar|Otra tecla
+    Nauhoita näppäimet|Lopeta nauhoitus|Ohjelma tai sivusto|Muokkaa vaihetta|Monista vaihe|Poista vaihe   Delete|Pidä pohjassa|Vapauta|Paina|Toinen näppäin
+    Registra i tasti|Ferma la registrazione|Programma o sito|Modifica passo|Duplica passo|Elimina passo   Canc|Tieni premuto|Rilascia|Premi|Altro tasto
+    """)
+    group("""
+    Программа|Программы|Сайт|Выбрать программу…|Адрес сайта…|Адрес страницы|Сколько миллисекунд ждать|Что напечатать|Шагов колеса, вниз с минусом
+    Program|Programs|Website|Choose a program…|Website address…|Page address|How many milliseconds to wait|What to type|Wheel steps, negative is down
+    Program|Programy|Strona|Wybierz program…|Adres strony…|Adres|Ile milisekund czekać|Co wpisać|Kroki kółka, w dół z minusem
+    Programm|Programme|Website|Programm wählen…|Adresse der Website…|Adresse der Seite|Wie viele Millisekunden warten|Was getippt wird|Radschritte, nach unten mit Minus
+    Programme|Programmes|Site|Choisir un programme…|Adresse du site…|Adresse de la page|Combien de millisecondes attendre|Que saisir|Crans de molette, négatif vers le bas
+    Programa|Programas|Sitio|Elegir un programa…|Dirección del sitio…|Dirección de la página|Cuántos milisegundos esperar|Qué escribir|Pasos de la rueda, abajo con menos
+    Ohjelma|Ohjelmat|Sivusto|Valitse ohjelma…|Sivuston osoite…|Sivun osoite|Montako millisekuntia odotetaan|Mitä kirjoitetaan|Rullan askeleet, alas miinuksella
+    Programma|Programmi|Sito|Scegli un programma…|Indirizzo del sito…|Indirizzo della pagina|Quanti millisecondi aspettare|Che cosa scrivere|Scatti della rotella, in giù col meno
+    """)
+    group("""
+    Левая кнопка мыши|Правая кнопка мыши|Средняя кнопка мыши|Кнопка мыши «Назад»|Кнопка мыши «Вперёд»
+    Left mouse button|Right mouse button|Middle mouse button|Mouse button “Back”|Mouse button “Forward”
+    Lewy przycisk myszy|Prawy przycisk myszy|Środkowy przycisk myszy|Przycisk myszy „Wstecz”|Przycisk myszy „Dalej”
+    Linke Maustaste|Rechte Maustaste|Mittlere Maustaste|Maustaste „Zurück“|Maustaste „Vorwärts“
+    Bouton gauche de la souris|Bouton droit de la souris|Bouton central de la souris|Bouton « Précédent » de la souris|Bouton « Suivant » de la souris
+    Botón izquierdo del ratón|Botón derecho del ratón|Botón central del ratón|Botón «Atrás» del ratón|Botón «Adelante» del ratón
+    Hiiren vasen painike|Hiiren oikea painike|Hiiren keskipainike|Hiiren Takaisin-painike|Hiiren Eteenpäin-painike
+    Tasto sinistro del mouse|Tasto destro del mouse|Tasto centrale del mouse|Tasto «Indietro» del mouse|Tasto «Avanti» del mouse
+    """)
+    group("""
+    Один раз|Несколько раз|Пока держу клавишу|Включить / выключить|Сколько раз|Промежуток, мс|Паузы как при записи|Одинаковые паузы|Без пауз|Длина, мс|Применить к шагам
+    Once|Several times|While held|Switch on / off|How many times|Gap, ms|Pauses as recorded|Equal pauses|No pauses|Length, ms|Apply to the steps
+    Raz|Kilka razy|Gdy trzymam klawisz|Włącz / wyłącz|Ile razy|Odstęp, ms|Jak w nagraniu|Równe pauzy|Bez pauz|Długość, ms|Zastosuj do kroków
+    Einmal|Mehrmals|Solange gehalten|Ein / aus|Wie oft|Abstand, ms|Wie aufgenommen|Gleiche Pausen|Ohne Pausen|Länge, ms|Auf Schritte anwenden
+    Une fois|Plusieurs fois|Touche maintenue|Marche / arrêt|Combien de fois|Intervalle, ms|Pauses d’origine|Pauses égales|Sans pauses|Durée, ms|Appliquer aux étapes
+    Una vez|Varias veces|Al mantener la tecla|Encender / apagar|Cuántas veces|Intervalo, ms|Como se grabaron|Pausas iguales|Sin pausas|Duración, ms|Aplicar a los pasos
+    Kerran|Monta kertaa|Kun pohjassa|Päälle / pois|Montako kertaa|Väli, ms|Kuten nauhoitettu|Yhtä pitkät tauot|Ei taukoja|Pituus, ms|Käytä vaiheisiin
+    Una volta|Più volte|Finché premuto|Attiva / disattiva|Quante volte|Intervallo, ms|Pause registrate|Pause uguali|Senza pause|Durata, ms|Applica ai passi
+    """)
+    group("""
+    Windows не разрешила запись клавиш|Нажми клавишу или сочетание|Идёт запись. Нажимай клавиши, потом останови её кнопкой|Записано шагов|Ничего не записано|Макрос сыграет через 3 секунды. Перейди в нужное окно.
+    Windows did not allow key recording|Press a key or a combination|Recording. Press your keys, then stop with the button|Steps recorded|Nothing was recorded|The macro plays in 3 seconds. Switch to the window you need.
+    Windows nie pozwolił nagrywać klawiszy|Naciśnij klawisz lub kombinację|Nagrywanie. Naciskaj klawisze, potem zatrzymaj przyciskiem|Nagrane kroki|Nic nie nagrano|Makro zagra za 3 sekundy. Przejdź do właściwego okna.
+    Windows hat die Tastenaufnahme nicht erlaubt|Drücke eine Taste oder Kombination|Aufnahme läuft. Drücke die Tasten und beende sie mit dem Knopf|Aufgenommene Schritte|Nichts aufgenommen|Das Makro spielt in 3 Sekunden. Wechsle ins gewünschte Fenster.
+    Windows n’a pas autorisé l’enregistrement|Appuyez sur une touche ou une combinaison|Enregistrement. Appuyez sur les touches, puis arrêtez avec le bouton|Étapes enregistrées|Rien n’a été enregistré|La macro démarre dans 3 secondes. Passez à la fenêtre voulue.
+    Windows no permitió grabar las teclas|Pulsa una tecla o combinación|Grabando. Pulsa las teclas y luego para con el botón|Pasos grabados|No se grabó nada|La macro empieza en 3 segundos. Cambia a la ventana que quieras.
+    Windows ei sallinut näppäinten nauhoitusta|Paina näppäintä tai yhdistelmää|Nauhoitetaan. Paina näppäimiä ja lopeta painikkeella|Nauhoitettuja vaiheita|Mitään ei nauhoitettu|Makro alkaa 3 sekunnin kuluttua. Siirry haluamaasi ikkunaan.
+    Windows non ha permesso la registrazione dei tasti|Premi un tasto o una combinazione|Registrazione in corso. Premi i tasti, poi ferma col pulsante|Passi registrati|Non è stato registrato nulla|La macro parte tra 3 secondi. Passa alla finestra giusta.
+    """)
+    group("""
+    Этот макрос записан другой программой. Он работает, но шаги показать нельзя.|Клавиатура печатает текст в той раскладке, которая включена в Windows. Любой язык печатает вариант «Через программу».|Пока макрос играет, не запускай другой: клавиша может остаться нажатой, пока её не нажмёшь снова.
+    Another program wrote this macro. It works, but its steps cannot be shown.|The keyboard types text in the layout that is on in Windows. “Through the app” types any language.|Do not start another macro while this one plays: a key may stay down until you press it again.
+    To makro zapisał inny program. Działa, ale nie da się pokazać kroków.|Klawiatura pisze tekst w układzie włączonym w Windows. Opcja „Przez program” pisze w każdym języku.|Nie uruchamiaj innego makra, gdy to działa: klawisz może zostać wciśnięty, aż naciśniesz go ponownie.
+    Dieses Makro hat ein anderes Programm geschrieben. Es funktioniert, aber seine Schritte lassen sich nicht zeigen.|Die Tastatur tippt Text im Layout, das in Windows aktiv ist. „Über die App“ tippt jede Sprache.|Starte kein anderes Makro, solange dieses spielt: Eine Taste kann gedrückt bleiben, bis du sie erneut drückst.
+    Cette macro vient d’un autre programme. Elle fonctionne, mais ses étapes ne peuvent pas être affichées.|Le clavier saisit le texte dans la disposition active de Windows. « Par l’appli » saisit toutes les langues.|Ne lancez pas une autre macro pendant celle-ci : une touche peut rester enfoncée jusqu’au prochain appui.
+    Otro programa grabó esta macro. Funciona, pero no se pueden mostrar sus pasos.|El teclado escribe con la distribución activa en Windows. «Con la app» escribe en cualquier idioma.|No inicies otra macro mientras suena esta: una tecla puede quedar pulsada hasta que la pulses de nuevo.
+    Toinen ohjelma on tallentanut tämän makron. Se toimii, mutta vaiheita ei voi näyttää.|Näppäimistö kirjoittaa Windowsissa valitulla asettelulla. ”Sovelluksessa” kirjoittaa millä tahansa kielellä.|Älä käynnistä toista makroa tämän aikana: näppäin voi jäädä pohjaan, kunnes painat sitä uudelleen.
+    Questa macro è stata scritta da un altro programma. Funziona, ma i passi non si possono mostrare.|La tastiera scrive con il layout attivo in Windows. «Tramite l’app» scrive in qualsiasi lingua.|Non avviare un’altra macro durante questa: un tasto può restare premuto finché non lo premi di nuovo.
+    """)
+    group("""
+    Макрос живёт в клавиатуре и работает без программы на любом компьютере.|Макрос работает, пока Rainy Studio открыта, в том числе в трее. В окна, запущенные от администратора, Windows его не пускает.|Второе нажатие клавиши останавливает его.|Не храни в макросах пароли. В сетевых играх макросы могут быть запрещены.
+    The macro lives in the keyboard and works on any computer without the app.|The macro works while Rainy Studio is open, also in the tray. Windows keeps it out of windows run as administrator.|A second press of the key stops it.|Do not keep passwords in macros. Online games may forbid macros.
+    Makro jest w klawiaturze i działa bez programu na każdym komputerze.|Makro działa, gdy Rainy Studio jest otwarte, także w zasobniku. Windows nie wpuszcza go do okien uruchomionych jako administrator.|Drugie naciśnięcie klawisza je zatrzymuje.|Nie trzymaj haseł w makrach. Gry sieciowe mogą zabraniać makr.
+    Das Makro liegt in der Tastatur und läuft ohne App an jedem Computer.|Das Makro läuft, solange Rainy Studio offen ist, auch im Infobereich. In Fenster mit Administratorrechten lässt Windows es nicht.|Ein zweiter Tastendruck stoppt es.|Speichere keine Passwörter in Makros. Onlinespiele können Makros verbieten.
+    La macro est dans le clavier et fonctionne sans l’appli sur tout ordinateur.|La macro fonctionne tant que Rainy Studio est ouvert, même dans la zone de notification. Windows la bloque dans les fenêtres lancées en administrateur.|Un second appui sur la touche l’arrête.|Ne gardez pas de mots de passe dans les macros. Les jeux en ligne peuvent les interdire.
+    La macro vive en el teclado y funciona sin la app en cualquier ordenador.|La macro funciona mientras Rainy Studio está abierta, también en la bandeja. Windows no la deja entrar en ventanas de administrador.|Una segunda pulsación de la tecla la detiene.|No guardes contraseñas en macros. Los juegos en línea pueden prohibirlas.
+    Makro on näppäimistössä ja toimii ilman sovellusta millä tahansa tietokoneella.|Makro toimii, kun Rainy Studio on auki, myös ilmaisinalueella. Windows ei päästä sitä järjestelmänvalvojan ikkunoihin.|Toinen painallus pysäyttää sen.|Älä säilytä salasanoja makroissa. Verkkopelit voivat kieltää makrot.
+    La macro vive nella tastiera e funziona senza app su qualsiasi computer.|La macro funziona finché Rainy Studio è aperto, anche nell’area di notifica. Windows la blocca nelle finestre avviate come amministratore.|Una seconda pressione del tasto la ferma.|Non tenere password nelle macro. I giochi online possono vietarle.
+    """)
+    group("""
+    Подключи клавиатуру, чтобы записать макросы|Подключи клавиатуру: макрос нужно убрать и из неё|Сначала выбери, какие макросы оставить|Сначала добавь в макрос шаги|Удалить макрос? Его клавиши снова станут обычными.
+    Connect the keyboard to save the macros|Connect the keyboard: the macro has to leave it too|First choose which macros to keep|First add steps to the macro|Delete the macro? Its keys become ordinary again.
+    Podłącz klawiaturę, aby zapisać makra|Podłącz klawiaturę: makro trzeba usunąć także z niej|Najpierw wybierz, które makra zostawić|Najpierw dodaj kroki do makra|Usunąć makro? Jego klawisze znów będą zwykłe.
+    Verbinde die Tastatur, um die Makros zu speichern|Verbinde die Tastatur: Das Makro muss auch dort gelöscht werden|Wähle zuerst, welche Makros bleiben|Füge dem Makro zuerst Schritte hinzu|Makro löschen? Seine Tasten werden wieder normal.
+    Connectez le clavier pour enregistrer les macros|Connectez le clavier : la macro doit aussi en être retirée|Choisissez d’abord les macros à garder|Ajoutez d’abord des étapes à la macro|Supprimer la macro ? Ses touches redeviennent normales.
+    Conecta el teclado para guardar las macros|Conecta el teclado: la macro también debe borrarse de él|Primero elige qué macros conservar|Primero añade pasos a la macro|¿Eliminar la macro? Sus teclas volverán a ser normales.
+    Yhdistä näppäimistö makrojen tallentamiseksi|Yhdistä näppäimistö: makro on poistettava myös siitä|Valitse ensin, mitkä makrot säilytetään|Lisää makroon ensin vaiheita|Poistetaanko makro? Sen näppäimet palaavat tavallisiksi.
+    Collega la tastiera per salvare le macro|Collega la tastiera: la macro va tolta anche da lì|Prima scegli quali macro tenere|Prima aggiungi passi alla macro|Eliminare la macro? I suoi tasti torneranno normali.
+    """)
+    group("""
+    Файл макросов был повреждён, он сохранён как macros-broken.json|Макрос переведён в программу|Макросы добавлены. Проверь шаги и назначь клавиши.|В этом файле нет макросов|Макросов может быть не больше 200
+    The macros file was damaged, it is kept as macros-broken.json|The macro moved to the app|Macros added. Check the steps and assign keys.|This file has no macros|There can be up to 200 macros
+    Plik makr był uszkodzony, zachowano go jako macros-broken.json|Makro przeniesiono do programu|Dodano makra. Sprawdź kroki i przypisz klawisze.|W tym pliku nie ma makr|Może być najwyżej 200 makr
+    Die Makrodatei war beschädigt und liegt jetzt als macros-broken.json|Das Makro läuft jetzt über die App|Makros hinzugefügt. Prüfe die Schritte und weise Tasten zu.|Diese Datei enthält keine Makros|Es sind höchstens 200 Makros möglich
+    Le fichier des macros était endommagé, il est gardé sous macros-broken.json|La macro passe par l’appli|Macros ajoutées. Vérifiez les étapes et attribuez des touches.|Ce fichier ne contient pas de macros|200 macros au maximum
+    El archivo de macros estaba dañado, se guardó como macros-broken.json|La macro pasó a la app|Macros añadidas. Revisa los pasos y asigna teclas.|Este archivo no tiene macros|Puede haber hasta 200 macros
+    Makrotiedosto oli vioittunut, se on tallessa nimellä macros-broken.json|Makro siirtyi sovellukseen|Makrot lisätty. Tarkista vaiheet ja valitse näppäimet.|Tässä tiedostossa ei ole makroja|Makroja voi olla enintään 200
+    Il file delle macro era danneggiato, è conservato come macros-broken.json|La macro è passata all’app|Macro aggiunte. Controlla i passi e assegna i tasti.|Questo file non contiene macro|Ci possono essere al massimo 200 macro
+    """)
+    group("""
+    Windows не пропустила нажатия макроса|Клавишу макроса уже использует другая программа|Программа из макроса не найдена|Остановить макросы|Макросы записаны в клавиатуру и проверены|Макросы прочитаны с клавиатуры
+    Windows blocked the macro’s key presses|Another program already uses the macro’s key|The macro’s program was not found|Stop macros|Macros saved to the keyboard and verified|Macros read from the keyboard
+    Windows zablokował naciśnięcia makra|Klawisza makra używa już inny program|Nie znaleziono programu z makra|Zatrzymaj makra|Makra zapisane w klawiaturze i sprawdzone|Makra odczytane z klawiatury
+    Windows hat die Tastendrücke des Makros blockiert|Ein anderes Programm nutzt die Taste des Makros schon|Das Programm aus dem Makro wurde nicht gefunden|Makros stoppen|Makros in der Tastatur gespeichert und geprüft|Makros aus der Tastatur gelesen
+    Windows a bloqué les frappes de la macro|Un autre programme utilise déjà la touche de la macro|Le programme de la macro est introuvable|Arrêter les macros|Macros enregistrées dans le clavier et vérifiées|Macros lues depuis le clavier
+    Windows bloqueó las pulsaciones de la macro|Otro programa ya usa la tecla de la macro|No se encontró el programa de la macro|Detener macros|Macros guardadas en el teclado y comprobadas|Macros leídas del teclado
+    Windows esti makron painallukset|Toinen ohjelma käyttää jo makron näppäintä|Makron ohjelmaa ei löytynyt|Pysäytä makrot|Makrot tallennettu näppäimistöön ja tarkistettu|Makrot luettu näppäimistöstä
+    Windows ha bloccato i tasti della macro|Un altro programma usa già il tasto della macro|Il programma della macro non è stato trovato|Ferma le macro|Macro salvate nella tastiera e verificate|Macro lette dalla tastiera
+    """)
+    group("""
+    В клавиатуре заняты все 16 мест для макросов|В макросе может быть до 500 шагов|Заняты все клавиши F13–F24, которыми запускаются макросы программы|Клавиатура печатает только латинские буквы, цифры и знаки|Клавиши F13–F24 запускают макросы программы, поэтому нажимать их она не может
+    All 16 macro places in the keyboard are taken|A macro can have up to 500 steps|All of F13–F24, which start the app’s macros, are taken|The keyboard types only Latin letters, digits and signs|F13–F24 start the app’s macros, so the app cannot press them
+    Wszystkie 16 miejsc na makra w klawiaturze jest zajętych|Makro może mieć do 500 kroków|Zajęte są wszystkie klawisze F13–F24, które uruchamiają makra programu|Klawiatura pisze tylko litery łacińskie, cyfry i znaki|Klawisze F13–F24 uruchamiają makra programu, więc nie może on ich naciskać
+    Alle 16 Makroplätze der Tastatur sind belegt|Ein Makro kann bis zu 500 Schritte haben|Alle Tasten F13–F24, die Makros der App starten, sind belegt|Die Tastatur tippt nur lateinische Buchstaben, Ziffern und Zeichen|F13–F24 starten die Makros der App, deshalb kann sie diese nicht drücken
+    Les 16 places de macros du clavier sont prises|Une macro peut avoir jusqu’à 500 étapes|Toutes les touches F13–F24, qui lancent les macros de l’appli, sont prises|Le clavier ne saisit que lettres latines, chiffres et signes|F13–F24 lancent les macros de l’appli, elle ne peut donc pas les presser
+    Los 16 lugares para macros del teclado están ocupados|Una macro puede tener hasta 500 pasos|Todas las teclas F13–F24, que inician las macros de la app, están ocupadas|El teclado solo escribe letras latinas, cifras y signos|F13–F24 inician las macros de la app, así que no puede pulsarlas
+    Näppäimistön kaikki 16 makropaikkaa ovat käytössä|Makrossa voi olla enintään 500 vaihetta|Kaikki sovelluksen makrot käynnistävät näppäimet F13–F24 ovat käytössä|Näppäimistö kirjoittaa vain latinalaisia kirjaimia, numeroita ja merkkejä|F13–F24 käynnistävät sovelluksen makrot, joten se ei voi painaa niitä
+    Tutti i 16 posti per le macro nella tastiera sono occupati|Una macro può avere fino a 500 passi|Tutti i tasti F13–F24, che avviano le macro dell’app, sono occupati|La tastiera scrive solo lettere latine, cifre e segni|F13–F24 avviano le macro dell’app, quindi non può premerli
+    """)
+    group("""
+    Макросы не помещаются в клавиатуру. Сократи их или переведи один в программу.|Мультимедийные клавиши доступны только через программу|Мышь, программы и сайты доступны только через программу|Повторять макрос умеет только программа|Такой шаг для макроса не подходит|Этот макрос записан другой программой, его шаги неизвестны
+    The macros do not fit in the keyboard. Shorten them or move one to the app.|Media keys work only through the app|Mouse, programs and websites work only through the app|Only the app can repeat a macro|This step does not suit a macro|Another program wrote this macro, its steps are unknown
+    Makra nie mieszczą się w klawiaturze. Skróć je lub przenieś jedno do programu.|Klawisze multimedialne działają tylko przez program|Mysz, programy i strony działają tylko przez program|Tylko program potrafi powtarzać makro|Taki krok nie pasuje do makra|To makro zapisał inny program, jego kroki są nieznane
+    Die Makros passen nicht in die Tastatur. Kürze sie oder verlege eins in die App.|Medientasten gehen nur über die App|Maus, Programme und Websites gehen nur über die App|Nur die App kann ein Makro wiederholen|Dieser Schritt passt nicht in ein Makro|Dieses Makro hat ein anderes Programm geschrieben, seine Schritte sind unbekannt
+    Les macros ne tiennent pas dans le clavier. Raccourcissez-les ou passez-en une à l’appli.|Les touches multimédias ne marchent que par l’appli|Souris, programmes et sites ne marchent que par l’appli|Seule l’appli peut répéter une macro|Cette étape ne convient pas à une macro|Cette macro vient d’un autre programme, ses étapes sont inconnues
+    Las macros no caben en el teclado. Acórtalas o pasa una a la app.|Las teclas multimedia solo funcionan con la app|Ratón, programas y sitios solo funcionan con la app|Solo la app puede repetir una macro|Este paso no sirve para una macro|Otro programa grabó esta macro, sus pasos son desconocidos
+    Makrot eivät mahdu näppäimistöön. Lyhennä niitä tai siirrä yksi sovellukseen.|Medianäppäimet toimivat vain sovelluksen kautta|Hiiri, ohjelmat ja sivustot toimivat vain sovelluksen kautta|Vain sovellus voi toistaa makroa|Tämä vaihe ei sovi makroon|Toinen ohjelma on tallentanut tämän makron, sen vaiheet ovat tuntemattomia
+    Le macro non entrano nella tastiera. Accorciale o sposta una nell’app.|I tasti multimediali funzionano solo tramite l’app|Mouse, programmi e siti funzionano solo tramite l’app|Solo l’app può ripetere una macro|Questo passo non è adatto a una macro|Questa macro è stata scritta da un altro programma, i passi sono sconosciuti
+    """)
+    group("""
+    Клавиатура не сообщила о памяти для макросов|Макросы в клавиатуре изменились. Обнови и повтори.|Макросы не записались. Нажми «Записать» ещё раз.
+    The keyboard reported no memory for macros|The macros in the keyboard have changed. Refresh and try again.|The macros were not saved. Press “Save” again.
+    Klawiatura nie zgłosiła pamięci na makra|Makra w klawiaturze się zmieniły. Odśwież i spróbuj ponownie.|Makra nie zostały zapisane. Naciśnij „Zapisz” ponownie.
+    Die Tastatur meldet keinen Speicher für Makros|Die Makros in der Tastatur haben sich geändert. Aktualisiere und versuche es erneut.|Die Makros wurden nicht gespeichert. Drücke noch einmal „Speichern“.
+    Le clavier n’a pas signalé de mémoire pour les macros|Les macros du clavier ont changé. Actualisez et réessayez.|Les macros n’ont pas été enregistrées. Appuyez encore sur « Enregistrer ».
+    El teclado no informó de memoria para macros|Las macros del teclado han cambiado. Actualiza y repite.|Las macros no se guardaron. Pulsa «Guardar» otra vez.
+    Näppäimistö ei ilmoittanut makromuistia|Näppäimistön makrot ovat muuttuneet. Päivitä ja yritä uudelleen.|Makroja ei tallennettu. Paina ”Tallenna” uudelleen.
+    La tastiera non ha segnalato memoria per le macro|Le macro nella tastiera sono cambiate. Aggiorna e riprova.|Le macro non sono state salvate. Premi di nuovo «Salva».
+    """)
+    group("""
+    Тема|Тёмная|Светлая|Как в Windows
+    Theme|Dark|Light|Same as Windows
+    Motyw|Ciemny|Jasny|Jak w Windows
+    Design|Dunkel|Hell|Wie in Windows
+    Thème|Sombre|Clair|Comme Windows
+    Tema|Oscuro|Claro|Como en Windows
+    Teema|Tumma|Vaalea|Kuten Windowsissa
+    Tema|Scuro|Chiaro|Come in Windows
+    """)
+    group("""
+    Макросы продолжают работать. Чтобы выйти совсем, нажми «Выход» в меню значка.|Макросы слишком большие. Сократи текст.
+    Your macros keep working. To quit, press “Exit” in the icon menu.|The macros are too big. Shorten the text.
+    Makra nadal działają. Aby zakończyć, wybierz „Wyjdź” w menu ikony.|Makra są za duże. Skróć tekst.
+    Deine Makros laufen weiter. Zum Beenden wähle „Beenden“ im Symbolmenü.|Die Makros sind zu groß. Kürze den Text.
+    Vos macros continuent de fonctionner. Pour quitter, choisissez « Quitter » dans le menu de l’icône.|Les macros sont trop volumineuses. Raccourcissez le texte.
+    Tus macros siguen funcionando. Para salir, pulsa «Salir» en el menú del icono.|Las macros son demasiado grandes. Acorta el texto.
+    Makrot toimivat edelleen. Lopeta valitsemalla kuvakkeen valikosta ”Lopeta”.|Makrot ovat liian suuria. Lyhennä tekstiä.
+    Le tue macro continuano a funzionare. Per uscire, premi «Esci» nel menu dell’icona.|Le macro sono troppo grandi. Accorcia il testo.
+    """)
 
 
 select_language(LANG)

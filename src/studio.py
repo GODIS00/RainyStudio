@@ -43,6 +43,7 @@ from languages import tr, localize, install_locale
 from preferences import Preferences, finish_restart
 from device import OFFLINE, Assistant
 from native import EFFECTS
+from macro_page import MacroPage
 from pages import Effects, Hotkeys, KeysPage, segmented
 from profiles import (
     COLORS,
@@ -57,7 +58,7 @@ from profiles import (
 )
 import theme
 from glass import paint_shadows, shadow_shapes
-from widgets import Keyboard, NavButton, Picker, SmoothSlider, Strip, Thumbnail, logo
+from widgets import Keyboard, Picker, SmoothSlider, Strip, Thumbnail, logo, mark
 
 STATE = PROFILE.with_name("studio.json")
 HINTS = {
@@ -69,6 +70,10 @@ HINTS = {
 
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def windows_scheme():
+    return QApplication.styleHints().colorScheme()
 
 
 def startup_command(tray=True):
@@ -163,7 +168,7 @@ class Connection(QObject):
             if self.paused:
                 return
             queued = [job[0] for job in self.queue]
-            if action in ("probe", "settings", "fn") and action in queued:
+            if action in ("probe", "settings", "fn", "macros") and action in queued:
                 return
             if action == "rest" and (self.queue or self.busy):
                 return
@@ -215,6 +220,9 @@ class Connection(QObject):
 
 
 class Studio(QWidget):
+    # The pages by their place in the stack. The first five have a tab.
+    ANIMATIONS, PAINT, KEYS, MACROS, HOTKEYS, SETTINGS, ASSISTANT = range(7)
+
     def __init__(self):
         super().__init__()
         theme.install_font(QApplication.instance())
@@ -234,9 +242,9 @@ class Studio(QWidget):
         self.resize(min(1240, screen.width() - 32), min(744, screen.height() - 32))
         self.seed = theme.DEFAULT_SEED
         self.seed_auto = False
+        self.look = "dark"  # a key of theme.LOOKS
         self.roles = theme.scheme(self.seed)
-        NavButton.colors = self.roles
-        SmoothSlider.accent = self.roles["primary"]
+        theme.activate(self.roles)
         self.setStyleSheet(theme.stylesheet(self.roles))
         self.history = []
         self.future = []
@@ -286,6 +294,8 @@ class Studio(QWidget):
         self.pages.addWidget(editor)
         self.fn = KeysPage(self)
         self.pages.addWidget(self.fn)
+        self.macros = MacroPage(self)
+        self.pages.addWidget(self.macros)
         middle = QHBoxLayout(editor)
         middle.setSpacing(10)
         middle.setContentsMargins(0, 0, 0, 0)
@@ -301,13 +311,14 @@ class Studio(QWidget):
         self.footer(outer)
         self.tray_setup()
         self.restore_state()
+        QApplication.styleHints().colorSchemeChanged.connect(self.scheme_changed)
         self.color(self.board.inks[0])
         self.rebuild_profiles()
         self.selection_changed(0)
         self.buttons()
         self.hotkeys = Hotkeys(self)
         self.pages.addWidget(self.hotkeys)
-        self.previous_page = 0
+        self.previous_page = self.ANIMATIONS
         self.transfer = Transfer(self)
         self.automation = Automation(self)
         self.settings_page = Preferences(self)
@@ -317,7 +328,7 @@ class Studio(QWidget):
         self.setup_frame()
         self.setAcceptDrops(True)
         self.monitor.start()
-        self.switch(0)
+        self.switch(self.ANIMATIONS)
         # Keys pressed on the real keyboard press in on every board on screen.
         self.press_release = {}
         self.press_timer = QTimer(self, interval=33)
@@ -336,7 +347,7 @@ class Studio(QWidget):
             ("Ctrl+O", self.open_any),
             ("Ctrl+Return", self.primary),
             ("Escape", lambda: self.board.select([])),
-            ("Delete", self.clear_group),
+            ("Delete", self.delete),
         ]:
             QShortcut(QKeySequence(key), self, activated=callback)
         from pages import no_key_focus
@@ -349,9 +360,9 @@ class Studio(QWidget):
 
     def header(self, outer):
         top = row(outer, 6)
-        mark = label("")
-        mark.setPixmap(self.windowIcon().pixmap(22, 22))
-        top.addWidget(mark)
+        self.mark = label("")
+        self.mark.setPixmap(mark(self.windowIcon(), 22))
+        top.addWidget(self.mark)
         self.brand = label("Rainy Studio", "brand")
         top.addWidget(self.brand)
         top.addStretch()
@@ -363,7 +374,7 @@ class Studio(QWidget):
         strip.setContentsMargins(3, 3, 3, 3)
         strip.setSpacing(2)
         self.tabs = QButtonGroup(self)
-        for i, name in enumerate(("Анимации", "Раскраска", "Клавиши", "Сочетания")):
+        for i, name in enumerate(("Анимации", "Раскраска", "Клавиши", "Макросы", "Сочетания")):
             tab = button(name, lambda n=i: self.switch(n), kind="tab")
             tab.setCheckable(True)
             self.tabs.addButton(tab, i)
@@ -443,8 +454,8 @@ class Studio(QWidget):
 
     def open_battery(self):
         if not self.updating:
-            if self.pages.currentIndex() != 4:
-                self.switch(4)
+            if self.pages.currentIndex() != self.SETTINGS:
+                self.switch(self.SETTINGS)
             self.settings_page.stack.setCurrentIndex(1)
 
     def open_device(self):
@@ -452,20 +463,20 @@ class Studio(QWidget):
         if self.updating:
             return
         if self.port.property("offline") or self.active is None:
-            self.switch(5)
+            self.switch(self.ASSISTANT)
         else:
-            self.switch(4)
+            self.switch(self.SETTINGS)
             self.settings_page.stack.setCurrentIndex(5)
 
     def preferences(self):
-        self.switch(self.previous_page if self.pages.currentIndex() == 4 else 4)
+        self.switch(self.previous_page if self.pages.currentIndex() == self.SETTINGS else self.SETTINGS)
 
     def lock_controls(self, locked):
         for widget in self.findChildren(QPushButton):
             if not self.pages.isAncestorOf(widget) and widget not in (self.minimize_button, self.maximize_button):
                 widget.setEnabled(not locked)
         for shortcut in self.findChildren(QShortcut):
-            shortcut.setEnabled(not locked and self.pages.currentIndex() < 4)
+            shortcut.setEnabled(not locked and self.pages.currentIndex() < self.SETTINGS)
 
     def theme_menu(self):
         from PySide6.QtCore import QRectF
@@ -489,6 +500,11 @@ class Studio(QWidget):
         auto.setCheckable(True)
         auto.setChecked(self.seed_auto)
         menu.addAction(tr("Свой цвет…"), self.custom_seed)
+        menu.addSeparator()
+        for look, name in theme.LOOKS.items():
+            action = menu.addAction(tr(name), lambda value=look: self.set_look(value))
+            action.setCheckable(True)
+            action.setChecked(look == self.look)
         menu.exec(QCursor.pos())
         menu.deleteLater()
 
@@ -505,16 +521,41 @@ class Studio(QWidget):
         self.settings_page.sync_accent()
         self.persist()
 
+    def dark(self):
+        """Is the dark look the one to show now?"""
+        return windows_scheme() != Qt.ColorScheme.Light if self.look == "system" else self.look != "light"
+
+    def set_look(self, look):
+        self.look = look
+        self.apply_theme(self.seed)
+        self.settings_page.sync_accent()
+        self.persist()
+
+    def scheme_changed(self, *_):
+        if self.look == "system":
+            self.apply_theme(self.seed)
+
     def apply_theme(self, seed):
         """Material You: every colour of the app follows one seed colour."""
-        if seed == self.seed and self.roles:
-            return
+        roles = theme.scheme(seed, self.dark())
         self.seed = seed
-        self.roles = theme.scheme(seed)
-        NavButton.colors = self.roles
-        SmoothSlider.accent = self.roles["primary"]
+        if roles == self.roles:
+            return
+        turned = roles["surface"] != self.roles["surface"]
+        self.roles = roles
+        theme.activate(roles)
         self.backdrop = None
-        self.setStyleSheet(theme.stylesheet(self.roles))
+        self.setStyleSheet(theme.stylesheet(roles))
+        if turned:
+            # What carries its colours with it instead of asking for them.
+            self.mark.setPixmap(mark(self.windowIcon(), 22))
+            self.color(self.board.inks[self.board.ink], False)
+            self.effects.restyle()
+            self.macros.restyle()
+            for board in self.findChildren(Keyboard):
+                board.release()
+            if hasattr(self, "settings_page"):
+                self.settings_page.restyle()
         for widget in self.findChildren(QWidget):
             widget.update()
 
@@ -522,10 +563,10 @@ class Studio(QWidget):
         if self.updating:
             return
         previous = self.pages.currentIndex()
-        if index >= 4:
-            if previous < 4:
+        if index >= self.SETTINGS:
+            if previous < self.SETTINGS:
                 self.previous_page = previous
-            if index == 4 and previous != 4:
+            if index == self.SETTINGS and previous != self.SETTINGS:
                 self.settings_page.stack.setCurrentIndex(0)
             self.tabs.setExclusive(False)
             for tab in self.tabs.buttons():
@@ -535,7 +576,7 @@ class Studio(QWidget):
             self.tabs.button(index).setChecked(True)
         self.pages.setCurrentIndex(index)
         for shortcut in self.findChildren(QShortcut):
-            shortcut.setEnabled(index < 4)
+            shortcut.setEnabled(index < self.SETTINGS)
         if previous != index and self.isVisible():
             from PySide6.QtCore import QPropertyAnimation
             from PySide6.QtWidgets import QGraphicsOpacityEffect
@@ -549,13 +590,17 @@ class Studio(QWidget):
             fade_in.finished.connect(lambda: QTimer.singleShot(0, lambda: self.end_fade(page, opacity)))
             fade_in.start()
         self.ambient_from(self.current_board())
-        self.apply.setVisible(index == 1)
-        self.reset.setVisible(index == 1)
-        if index == 0 and not self.effects.dirty:
+        self.apply.setVisible(index == self.PAINT)
+        self.reset.setVisible(index == self.PAINT)
+        if index == self.ANIMATIONS and not self.effects.dirty:
             self.native("settings")
-        if index == 2:
+        if index == self.KEYS:
+            self.fn.macros_changed()
             self.native("fn")
-        if index == 3:
+        if index == self.MACROS:
+            self.macros.refresh()
+            self.native("macros")
+        if index == self.HOTKEYS:
             self.hotkeys.refresh()
 
     def end_fade(self, page, opacity):
@@ -564,11 +609,13 @@ class Studio(QWidget):
 
     def primary(self):
         index = self.pages.currentIndex()
-        if index == 0:
+        if index == self.ANIMATIONS:
             self.effects.send()
-        elif index == 1:
+        elif index == self.PAINT:
             self.send()
-        elif index == 3:
+        elif index == self.MACROS:
+            self.macros.commit()
+        elif index == self.HOTKEYS:
             self.hotkeys.save()
 
     # The second copy sends this to the first one and leaves.
@@ -603,7 +650,7 @@ class Studio(QWidget):
         if action == "effects":
             self.live.setChecked(False)
             self.live_timer.stop()
-        if action in ("assign", "restore_keys"):
+        if action in ("assign", "restore_keys", "macros_write"):
             self.fn.busy(True)
         self.notify("Обмен с клавиатурой…")
         self.connection.submit(action, payload)
@@ -700,10 +747,9 @@ class Studio(QWidget):
             palette = row(layout, 7)
             for c in COLORS[start : start + 6]:
                 item = button("", lambda col=c: self.color(col), c.upper())
+                item.setObjectName("paint")
                 item.setFixedSize(33, 27)
-                item.setStyleSheet(
-                    f"QPushButton{{background:{c};border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:0}} QPushButton:hover{{border:2px solid white;}}"
-                )
+                item.setStyleSheet(f"background:{c};")
                 palette.addWidget(item)
         line = row(layout)
         line.addWidget(label("Яркость"))
@@ -792,6 +838,8 @@ class Studio(QWidget):
             for n in filled:
                 entry(kept, f"{n + 1}   {mix.title(self.stored[n].get('blob'))}", self.choose_mix, n)
         entry(menu, tr("Штатные эффекты"), self.stock)
+        if self.macros.player.runs:
+            entry(menu, tr("Остановить макросы"), self.macros.player.stop_all)
         menu.addSeparator()
         entry(menu, tr("Выход"), self.quit_app)
 
@@ -814,6 +862,7 @@ class Studio(QWidget):
         self.effects.board.note = tr(reverse.get(note, note))
         self.effects.retranslate()
         self.hotkeys.refresh()
+        self.macros.retranslate()
         page.updates.retranslate()
         self.fn.searched(self.fn.search.text())
         if self.fn.codes:
@@ -897,10 +946,8 @@ class Studio(QWidget):
             self.picker.set_color(value)
         self.hex.setText(value.upper())
         for i, chip in enumerate(self.chips):
-            edge = "2px solid #ffffff" if i == self.board.ink else "1px solid #3a3b47"
-            chip.setStyleSheet(
-                f"background:{self.board.inks[i]};border:{edge};border-radius:8px;padding:0;"
-            )
+            edge = f"2px solid {theme.now['onSurface']}" if i == self.board.ink else f"1px solid {theme.now['outline']}"
+            chip.setStyleSheet(f"background:{self.board.inks[i]};border:{edge};border-radius:8px;padding:0;")
 
     def use_hex(self):
         value = self.hex.text().strip().lstrip("#")
@@ -953,10 +1000,13 @@ class Studio(QWidget):
             self.live_timer.start()
 
     def undo(self):
-        if self.pages.currentIndex() == 2:
+        if self.pages.currentIndex() == self.KEYS:
             self.fn.undo_layout()
             return
-        if self.pages.currentIndex() == 0:
+        if self.pages.currentIndex() == self.MACROS:
+            self.macros.undo()
+            return
+        if self.pages.currentIndex() == self.ANIMATIONS:
             if self.building():
                 self.effects.layers.undo()
             return
@@ -966,16 +1016,26 @@ class Studio(QWidget):
 
     def building(self):
         """The constructor is on screen: the shortcuts are about its layers."""
-        return self.pages.currentIndex() == 0 and not self.effects.layers.isHidden()
+        return self.pages.currentIndex() == self.ANIMATIONS and not self.effects.layers.isHidden()
+
+    def delete(self):
+        self.macros.remove_step() if self.pages.currentIndex() == self.MACROS else self.clear_group()
 
     def save_any(self):
+        if self.pages.currentIndex() == self.MACROS:
+            self.macros.commit()
+            return
         self.effects.layers.save() if self.building() else self.save_named()
 
     def open_any(self):
+        if self.pages.currentIndex() == self.MACROS:
+            return
         self.effects.layers.open_menu() if self.building() else self.load_file()
 
     def redo(self):
-        if self.pages.currentIndex() == 0:
+        if self.pages.currentIndex() == self.MACROS:
+            return
+        if self.pages.currentIndex() == self.ANIMATIONS:
             if self.building():
                 self.effects.layers.redo()
             return
@@ -1015,6 +1075,9 @@ class Studio(QWidget):
                 if isinstance(effects, dict) and data.get("pc_running") == "stack":
                     effects = {**effects, "blank": True}  # it is playing: keep it, whatever it is
                 self.effects.set_cfg(effects)
+                if data.get("theme") in list(theme.LOOKS):
+                    self.look = data["theme"]
+                    self.apply_theme(self.seed)
                 if isinstance(data.get("gradient"), str) and QColor(data["gradient"]).isValid():
                     self.seed_auto = bool(data.get("accent_auto"))
                     self.apply_theme(data["gradient"] if data.get("flat") else theme.DEFAULT_SEED)
@@ -1060,7 +1123,7 @@ class Studio(QWidget):
             "last": self.last_frame.hex() if self.last_frame else None,
             "pc": self.effects.export_cfg(), "gradient": self.seed, "flat": True,
             "pc_running": self.running_effect(), "accent_auto": self.seed_auto,
-            "updates": self.updates,
+            "updates": self.updates, "theme": self.look,
         }
 
     def persist(self):
@@ -1214,7 +1277,7 @@ class Studio(QWidget):
             self.connection.submit("restore", self.last_frame)
         else:
             self.connection.submit(
-                "settings" if self.pages.currentIndex() == 0 and not self.effects.dirty else "probe"
+                "settings" if self.pages.currentIndex() == self.ANIMATIONS and not self.effects.dirty else "probe"
             )
 
     def send(self):
@@ -1262,7 +1325,8 @@ class Studio(QWidget):
         QTimer.singleShot(0, lambda: self.ambient_from(self.current_board()))
 
     def current_board(self):
-        return [self.effects.board, self.board, self.fn.board, *[self.board] * 3][self.pages.currentIndex()]
+        boards = {self.ANIMATIONS: self.effects.board, self.KEYS: self.fn.board, self.MACROS: self.macros.board}
+        return boards.get(self.pages.currentIndex(), self.board)
 
     def stock(self, mix_too=True):
         """Back to the keyboard's own lighting. mix_too: a stored mix goes off as well."""
@@ -1436,8 +1500,9 @@ class Studio(QWidget):
                 self.close()
             return
         if result is None:
-            if action in ("assign", "restore_keys", "fn"):
+            if action in ("assign", "restore_keys", "fn", "macros_write"):
                 self.fn.busy(False)
+            self.macros.lost(not self.port.property("offline"))
             self.fn.absent(OFFLINE)
             if action in ("assign", "restore_keys"):
                 self.fn.undo_pending = False
@@ -1476,8 +1541,10 @@ class Studio(QWidget):
                 self.automation.clear()
                 self.automation.schedule()
                 self.update_port()
-                if action != "fn" and self.pages.currentIndex() == 2 and not self.fn.codes:
+                if action != "fn" and self.pages.currentIndex() == self.KEYS and not self.fn.codes:
                     self.connection.submit("fn")
+                if action != "macros" and self.pages.currentIndex() == self.MACROS and self.macros.raw is None:
+                    self.connection.submit("macros")
             if not self.online and action not in protocol.VIA_ACTIONS:
                 # Factory firmware: its own effects and the layout, nothing of ours.
                 if action in ("animate", "play"):
@@ -1543,6 +1610,14 @@ class Studio(QWidget):
                 self.notify("Цвет эффекта записан в клавиатуру")
             elif action == "level":
                 self.notify(tr("Яркость клавиатуры") + f" {changed[1]}")
+            elif action in ("macros", "macros_write"):
+                self.fn.load(changed[1:])
+                if action == "macros":
+                    self.macros.loaded(changed[0])
+                else:
+                    self.macros.written(changed[0], frame)
+                self.notify("Макросы записаны в клавиатуру и проверены" if action == "macros_write"
+                            else "Макросы прочитаны с клавиатуры")
             elif action in ("fn", "assign", "restore_keys"):
                 if action == "fn":
                     self.fn.load(changed)
@@ -1589,7 +1664,7 @@ class Studio(QWidget):
             else:
                 self.press_timer.stop()
                 self.backdrop = None
-                for board in (self.effects.board, self.board, self.fn.board):
+                for board in (self.effects.board, self.board, self.fn.board, self.macros.board):
                     board.release()
             self.effects.running()
 
@@ -1664,16 +1739,19 @@ class Studio(QWidget):
         if self.updating or self.transfer.writing:
             event.ignore()
             return
-        if not self.quitting and not self.exiting and self.effects.streaming and self.tray.isVisible():
-            # PC effects are computed here: closing the window keeps them
-            # playing from the tray. "Выход" in the tray menu really quits.
+        macros = bool(self.macros.player.macros)
+        if not self.quitting and not self.exiting and (self.effects.streaming or macros) and self.tray.isVisible():
+            # PC effects are computed here, and some macros play from here: closing the
+            # window keeps both alive in the tray. "Выход" in the tray menu really quits.
             event.ignore()
             self.hide()
             if not self.tray_hint:
                 self.tray_hint = True
                 self.tray.showMessage(
                     tr("Rainy Studio работает в трее"),
-                    tr("Анимация с ПК продолжает играть. Чтобы выйти совсем, нажми «Выход» в меню значка."),
+                    tr("Анимация с ПК продолжает играть. Чтобы выйти совсем, нажми «Выход» в меню значка."
+                       if self.effects.streaming else
+                       "Макросы продолжают работать. Чтобы выйти совсем, нажми «Выход» в меню значка."),
                     self.windowIcon(),
                     5000,
                 )
@@ -1694,6 +1772,7 @@ class Studio(QWidget):
             event.ignore()
             return
         self.hotkeys.unbind()
+        self.macros.close_down()
         self.tray.hide()
         self.persist()
         event.accept()
@@ -1741,7 +1820,7 @@ if __name__ == "__main__":
     fresh = not STATE.exists() and not PROFILE.exists()
     window = Studio()
     if fresh:
-        window.switch(5)
+        window.switch(Studio.ASSISTANT)
     if "--tray" in sys.argv and window.tray.isVisible():
         # Started with Windows: stay in the tray and put the colours back.
         QTimer.singleShot(2500, window.probe)

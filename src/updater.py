@@ -32,7 +32,8 @@ KEY = bytes.fromhex("a70417d0304b89474c32257c110b9478494a47003b724e5fb952ae1bef1
 SUMS, SIGNATURE = "SHA256SUMS.txt", "SHA256SUMS.txt.sig"
 DAY = 24 * 3600
 LIMIT = 200 << 20
-SAVED = ("studio.json", "editor.json", "shortcuts.json", "language.json", "profile.json", "keymap-backup.json")
+SAVED = ("studio.json", "editor.json", "shortcuts.json", "language.json", "profile.json", "keymap-backup.json",
+         "macros.json")
 
 
 class Unsigned(ValueError):

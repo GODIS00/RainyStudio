@@ -405,7 +405,7 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(row.toolTip(), studio.tr("Нужна прошивка Rainy Studio"))
             w.change_language(0)
             e.get.click()
-            self.assertEqual(w.pages.currentIndex(), 5)
+            self.assertEqual(w.pages.currentIndex(), w.ASSISTANT)
             # A lost cable changes nothing, our firmware opens everything and goes on.
             w.received("probe", None, None, "gone")
             self.assertTrue(e.locked)
@@ -709,7 +709,7 @@ class InterfaceTests(unittest.TestCase):
         w.setAttribute(Qt.WA_DontShowOnScreen)
         w.resize(980,630)
         w.show()
-        w.switch(4)
+        w.switch(w.SETTINGS)
         d = w.settings_page
         w.rules["example.exe"] = "Закат"
         for index in range(7):
@@ -817,7 +817,7 @@ class InterfaceTests(unittest.TestCase):
         try:
             window.effects.list.setCurrentRow(window.effects.rows[("pc", 0)])
             effect = window.effects.current_effect()
-            window.switch(4)
+            window.switch(window.SETTINGS)
             window.hotkeys.rows[0][0].setKeySequence("Ctrl+T")
             window.effects.streaming = True
             window.last_port, window.online = "2,4 ГГц", True
@@ -828,7 +828,7 @@ class InterfaceTests(unittest.TestCase):
                 self.assertLessEqual(window.layout().minimumSize().width(), window.minimumWidth())
                 self.assertEqual(languages.LANG, index)
                 self.assertEqual(window.tabs.button(0).text(), languages.tr("Анимации"))
-                self.assertEqual(window.pages.currentIndex(), 4)
+                self.assertEqual(window.pages.currentIndex(), window.SETTINGS)
                 self.assertTrue(window.effects.streaming)
                 self.assertIs(window.effects.current_effect(), effect)
                 self.assertEqual(window.hotkeys.rows[0][0].keySequence().toString(), "Ctrl+T")
@@ -961,7 +961,7 @@ class InterfaceTests(unittest.TestCase):
                         self.assertTrue(effects.rect().contains(effects.custom.geometry()))
                         self.assertGreaterEqual(effects.custom.width(), effects.custom.minimumSizeHint().width())
                         self.assertGreaterEqual(effects.custom.height(), effects.custom.minimumSizeHint().height())
-                for page in (1, 2, 3):
+                for page in (window.PAINT, window.KEYS, window.MACROS, window.HOTKEYS):
                     window.switch(page)
                     self.app.processEvents()
                     panel = window.pages.currentWidget()

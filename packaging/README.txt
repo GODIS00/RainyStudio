@@ -1,21 +1,25 @@
-﻿Rainy Studio — подсветка для Wobkey Rainy 75 Pro. Неофициальная программа, бета.
+Rainy Studio 1.1.0-beta · Wobkey Rainy 75 Pro ANSI RGB · Windows 10/11 x64
 
-1. Запусти RainyStudio.exe. Устанавливать ничего не нужно.
-2. Подключи клавиатуру кабелем и выбери USB: Fn + Tab, затем Esc.
-3. При первом запуске откроется помощник. Он проведёт по шагам: кабель, файл с сайта
-   Wobkey, прошивка. Без неё доступны только штатные эффекты и раскладка клавиш.
-   Прошивку ты ставишь на свой страх и риск, нужна заводская версия V0111.
+1. Распакуй архив и запусти RainyStudio.exe.
+2. Подключи клавиатуру по USB. Через Fn + Tab выбери Esc.
+3. На заводской V0111 работают штатные эффекты, раскладка, макросы и темы.
+   Для этих функций можно пропустить установку прошивки.
+4. Для собственной подсветки доступна V9.2. Если она уже установлена,
+   повторная запись не нужна. Установка прошивки связана с риском.
+   Не отключай USB до подтверждения CRC 2ecb03ff.
 
-Настройки лежат в %LOCALAPPDATA%\RainyStudio, там же журнал ошибок errors.log.
+Для выхода из трея выбери «Выход». Шаги макросов хранятся открытым текстом
+в %LOCALAPPDATA%\RainyStudio\macros.json. Не записывай пароли.
+Руководство https://github.com/GODIS00/RainyStudio/blob/main/docs/guide.md
 
+1. Extract the ZIP and run RainyStudio.exe.
+2. Connect via USB and select Esc with Fn + Tab.
+3. Factory V0111 supports built-in effects, key remapping, macros and themes.
+   You can skip the firmware step for these features.
+4. V9.2 enables custom lighting. Skip flashing if V9.2 is already installed.
+   Flashing carries a risk of disabling the keyboard. Keep USB connected
+   until the app confirms CRC 2ecb03ff.
 
-Rainy Studio — lighting for the Wobkey Rainy 75 Pro. An unofficial program, beta.
-
-1. Run RainyStudio.exe. No installation is needed.
-2. Connect the keyboard with a cable and select USB: Fn + Tab, then Esc.
-3. The setup assistant opens on the first start and leads through the cable, the file
-   from the Wobkey website and the firmware. Without the firmware you get only the
-   built-in effects and the key layout. You install it at your own risk, and it needs
-   factory version V0111.
-
-Settings are stored in %LOCALAPPDATA%\RainyStudio, next to the error log errors.log.
+Choose Exit in the tray menu to quit. Macro steps are stored in plain text
+in %LOCALAPPDATA%\RainyStudio\macros.json. Do not record passwords.
+Guide https://github.com/GODIS00/RainyStudio#macros

@@ -152,7 +152,7 @@ def save(host):
 
     def finish(layout=None):
         if layout is not None:
-            parts["layout"] = layout
+            parts["layout"] = host.macros.common(layout)
         try:
             write(path, name, parts)
             host.notify("Файл сохранён")
@@ -203,7 +203,7 @@ def take(host, name, parts):
             host.library = {title: parts["colors"], **host.library}
             host.rebuild_profiles()
         host.load_named(title)
-        host.switch(1)
+        host.switch(host.PAINT)
     if "mix" in parts:
         if parts["mix"] not in panel.presets.values():
             if len(panel.presets) >= 32:

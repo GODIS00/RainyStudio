@@ -65,19 +65,22 @@ class Flash(QThread):
             self.error = str(exc) or type(exc).__name__
 
 
-def glyph(code, color="#c1c6d3"):
+def glyph(code):
     """A sign of the Windows icon font as a button icon."""
-    from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+    from PySide6.QtGui import QFont, QIcon, QPainter, QPixmap
 
-    icon = QPixmap(64, 64)
-    icon.fill(Qt.transparent)
-    with QPainter(icon) as painter:
-        font = QFont(theme.icon_font())
-        font.setPixelSize(54)
-        painter.setFont(font)
-        painter.setPen(QColor(color))
-        painter.drawText(icon.rect(), Qt.AlignCenter, chr(code))
-    return QIcon(icon)
+    icon = QIcon()
+    for mode, ink in ((QIcon.Normal, theme.color("sign")), (QIcon.Selected, "white")):
+        image = QPixmap(64, 64)
+        image.fill(Qt.transparent)
+        with QPainter(image) as painter:
+            font = QFont(theme.icon_font())
+            font.setPixelSize(54)
+            painter.setFont(font)
+            painter.setPen(ink)
+            painter.drawText(image.rect(), Qt.AlignCenter, chr(code))
+        icon.addPixmap(image, mode)
+    return icon
 
 
 class Preferences(QWidget):
@@ -107,6 +110,7 @@ class Preferences(QWidget):
         stack = self.stack = QStackedWidget()
         root.addWidget(stack, 1)
         self.sections = QButtonGroup(self)
+        self.signs = {}  # the icon of each section, drawn again when the look changes
 
         def label(value, kind="sub"):
             item = QLabel(value)
@@ -143,6 +147,7 @@ class Preferences(QWidget):
             tab.setCheckable(True)
             tab.setFixedHeight(39)
             tab.setIcon(glyph(sign))
+            self.signs[tab] = sign
             self.sections.addButton(tab, index)
             card = QFrame()
             card.setObjectName("card")
@@ -178,6 +183,10 @@ class Preferences(QWidget):
         host.setup_startup(self.startup)
         self.startup.setFixedWidth(285)
         setting("Запускать вместе с Windows").addWidget(self.startup)
+        from pages import segmented
+        seg, buttons = segmented([(name, lambda look=look: host.set_look(look)) for look, name in theme.LOOKS.items()])
+        self.looks = dict(zip(theme.LOOKS, buttons))
+        setting("Тема").addWidget(seg)
         separator()
         label("Цвет акцента", "heading")
         line = row()
@@ -189,7 +198,8 @@ class Preferences(QWidget):
             b.setCheckable(True)
             b.setToolTip(name)
             b.setAccessibleName(name)
-            b.setStyleSheet(f"QPushButton{{background:{seed};border-radius:11px;min-height:30px;padding:0;border:2px solid transparent;}} QPushButton:hover{{border-color:#888d9c;}} QPushButton:checked{{border-color:white;}}")
+            b.setObjectName("seed")
+            b.setStyleSheet(f"background:{seed};")
         line.addStretch()
         button(line, "Свой цвет…", host.custom_seed)
         self.match = QCheckBox("Как подсветка клавиатуры")
@@ -238,7 +248,6 @@ class Preferences(QWidget):
             field.setButtonSymbols(QSpinBox.NoButtons)
             field.setAlignment(Qt.AlignCenter)
             field.setFixedSize(56,30)
-            field.setStyleSheet("QSpinBox { background:#292b34; color:white; border:1px solid #373944; border-radius:7px; }")
             field.setKeyboardTracking(False)
             field.setValue(host.power[key])
             field.valueChanged.connect(lambda value: change(key, value))
@@ -317,7 +326,7 @@ class Preferences(QWidget):
         button(line, "Экспорт", lambda: looks.save(host))
         label("Раскраска, микс и раскладка в одном файле. Файл .rainy можно перетащить в окно программы.")
         separator()
-        for key, name in (("layout", "Основной слой и Fn"), ("shortcuts", "Горячие клавиши")):
+        for key, name in (("layout", "Основной слой и Fn"), ("shortcuts", "Горячие клавиши"), ("macros", "Макросы")):
             line = setting(name)
             button(line, "Импорт", lambda checked=False, k=key: host.transfer.start(k, True))
             button(line, "Экспорт", lambda checked=False, k=key: host.transfer.start(k, False))
@@ -410,7 +419,15 @@ class Preferences(QWidget):
             self.info.show()
         self.show_factory()
 
+    def restyle(self):
+        """Icons are pictures: draw them in the colours of the new look."""
+        for tab, sign in self.signs.items():
+            tab.setIcon(glyph(sign))
+        self.refresh_rules()
+        self.sync_accent()
+
     def sync_accent(self):
+        self.looks[self.host.look].setChecked(True)
         self.match.setChecked(self.host.seed_auto)
         for seed, control in self.swatches.items():
             control.setChecked(not self.host.seed_auto and seed == self.host.seed)

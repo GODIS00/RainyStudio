@@ -148,7 +148,7 @@ class Device(QWidget):
         line.setSpacing(6)
         box.addLayout(line)
         self.check = button(line, "Проверить связь", self.inspect)
-        button(line, "Помощник подключения", lambda: host.switch(5))
+        button(line, "Помощник подключения", lambda: host.switch(host.ASSISTANT))
         line.addStretch()
         button(line, "Сохранить отчёт…", self.save).setToolTip(
             "В отчёте нет нажатий и названий программ и профилей")
@@ -465,7 +465,8 @@ class Assistant(QWidget):
         tiles = [Tile(*each, lambda n=n: host.switch(n)) for n, each in enumerate((
             ("\ue945", "Анимации", "Готовые эффекты и свои слои"),
             ("\ue790", "Раскраска", "Свой цвет для каждой клавиши"),
-            ("\ue765", "Клавиши", "Новые действия для клавиш")))]
+            ("\ue765", "Клавиши", "Новые действия для клавиш"),
+            ("\ue768", "Макросы", "Много нажатий одной клавишей")))]
         for tile in tiles:
             line.addWidget(tile, 1)
         self.begin = tiles[0]

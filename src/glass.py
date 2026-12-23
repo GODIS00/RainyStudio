@@ -2,8 +2,10 @@
 refraction, so numpy is not needed (it is loaded only for sound effects)."""
 
 from PySide6.QtCore import QPoint, QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame
+
+import theme
 
 
 REGULAR, CLEAR = "regular", "clear"
@@ -22,10 +24,8 @@ class GlassPanel(QFrame):
         host.glass.append(self)
 
     def paintEvent(self, event):
-        """A solid floating card (the neon theme has no glass): graphite fill,
+        """A solid floating card (the neon theme has no glass): a plain fill,
         a hairline edge and a faint light catching the top rim."""
-        from theme import CARD, LINE
-
         w, h = self.width(), self.height()
         if w < 8 or h < 8:
             return
@@ -33,15 +33,15 @@ class GlassPanel(QFrame):
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             path = QPainterPath()
             path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.radius, self.radius)
-            fill = QColor(CARD)
+            fill = theme.color("surfaceContainer")
             if self.variant is CLEAR:
                 fill.setAlpha(238)
             p.fillPath(path, fill)
-            p.setPen(QPen(QColor(LINE), 1))
+            p.setPen(QPen(theme.color("outlineVariant"), 1))
             p.drawPath(path)
             rim = QLinearGradient(0, 0, 0, min(h, 2 * self.radius))
-            rim.setColorAt(0, QColor(255, 255, 255, 14))
-            rim.setColorAt(1, QColor(255, 255, 255, 0))
+            rim.setColorAt(0, theme.color("rim"))
+            rim.setColorAt(1, Qt.GlobalColor.transparent)
             p.fillPath(path, rim)
 
 
@@ -61,7 +61,7 @@ def paint_shadows(painter, shapes):
     """Soft drop shadows, so every card seems to hover over the backdrop."""
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(0, 0, 0, 13))
+    painter.setBrush(theme.color("shadow"))
     for x, y, w, h, radius in shapes:
         rect = QRectF(x, y + 8, w, h)
         for i in range(7, 0, -1):

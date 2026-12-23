@@ -2,11 +2,13 @@
 
 # Rainy Studio — Wobkey Rainy75 Pro RGB lighting software & firmware
 
-[Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [Русский](docs/README.ru.md)
+[Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [Русский](docs/README.ru.md) · [Release notes](docs/releases/1.1.0-beta.md)
 
-**Rainy Studio 1.0.1-beta** lets you configure 18 built-in effects and key assignments on the Wobkey Rainy 75 Pro with factory firmware V0111. With **V9**, the keyboard stores up to five mixes and plays them over USB or 2.4 GHz with the app closed.
+**Rainy Studio 1.1.0-beta** is a Windows editor for the **Wobkey Rainy 75 Pro**. Use factory firmware V0111 to record macros, remap keys and control 18 built-in effects. With Rainy Studio V9.2, you can also paint individual keys and save up to five lighting mixes for playback over USB or 2.4 GHz with the app closed.
 
-![Effects](docs/img/effects-en.png)
+| Macros | Light theme |
+|---|---|
+| ![Macros](docs/img/macros-en.png) | ![Light theme](docs/img/light-en.png) |
 
 > An unofficial project, not affiliated with Wobkey. This is a beta tested on a single keyboard. You install the firmware at your own risk.
 
@@ -16,13 +18,27 @@
 - 15 ready-made mixes and a constructor with up to six layers. Drag to reorder colors and undo layer edits.
 - Per-key painting, gradients, saved profiles, .rainy files to share a look.
 - Key remapping on the main and Fn layers.
+- Record keystrokes or build macros step by step. Edit VIA macros and export them to a file.
+- Choose Dark, Light or Same as Windows under **Settings → General**. The theme changes immediately.
 - A lighting profile for each program, global shortcuts.
 - Battery level, alerts, lights off when nobody types.
 - Eight languages.
 
-| Constructor | Colors |
-|---|---|
-| ![Constructor](docs/img/constructor-en.png) | ![Colors](docs/img/colors-en.png) |
+## Macros
+
+Open **Macros → New macro**. Choose **Record keys** or add steps manually. Drag to reorder steps and press Ctrl+Z to undo. **Test** plays the macro once after three seconds. Switch to the target window during the countdown. Under **Key**, pick a layer and click a key on the diagram.
+
+| | In the keyboard | Through the app |
+|---|---|---|
+| Capacity | 16 macros sharing 496 bytes | 12 assignments using F13–F24 |
+| Steps | Keys, shortcuts, pauses and Latin text typed using the active layout | Also Unicode text, mouse actions, media keys, apps and websites |
+| Playback | Once, even with the app closed | Once, a set number of times, while held or until toggled off |
+
+The editor explains when a step requires the app. With app macros assigned, closing the window keeps Rainy Studio in the tray. Choose **Stop macros** to stop app playback or **Exit** to quit.
+
+**Onboard playback limitation.** Let one macro finish before starting another. Interrupting one can leave a key held down. Press and release that key to clear it.
+
+Use **Settings → Configurations → Macros** to transfer macros. Imported macros have no key assignments. Review their steps before testing or assigning them. Shared `.rainy` files exclude macros.
 
 ## Requirements
 
@@ -37,7 +53,7 @@
 
    The executables have no Windows code signature, so Windows may show a SmartScreen warning.
 2. Connect the keyboard with a cable and select USB with **Fn + Tab → Esc**.
-3. For per-key RGB and custom animations, install V9 below. Skip this step for built-in effects and remapping.
+3. For per-key RGB and custom animations, see [Firmware](#firmware). Skip flashing for built-in effects, remapping, macros and themes.
 
 The app starts in the language of your Windows if it knows it, otherwise in English. You can change it in the settings.
 
@@ -46,6 +62,8 @@ The app starts in the language of your Windows if it knows it, otherwise in Engl
 In the constructor, save to the keyboard, choose a slot and keep the keyboard powered for at least five seconds after saving. Assign Fn + 1 through Fn + 5 to switch mixes. Existing bindings are preserved. Press the active combination again to return to the built-in effect. Audio and system load effects still need the app.
 
 ## Firmware
+
+This build includes **V9.2**. If V9.2 is already installed, update only the app. App updates never flash the keyboard automatically.
 
 This repository does not contain Wobkey's firmware. It holds only our add-on, and the app takes the factory image from the official file.
 
@@ -67,7 +85,9 @@ The app writes errors and lost connections to `errors.log`. Open its folder in S
 
 ## Data and privacy
 
-The app does not go online on its own. It contacts GitHub only, and only when you click Check for updates or switch on Check once a day in Settings → Updates; the daily check is off by default. It sends nothing about you or the keyboard, though GitHub sees your IP address like any website does. Settings and the error log are stored in `%LOCALAPPDATA%\RainyStudio`. They stay there after the app is removed, together with the backup of the key layout. Key presses are polled only for animations and for switching the lights off, and are never recorded or sent anywhere. Sound for the equalizer is processed locally too.
+While you record a macro, Rainy Studio captures keystrokes even in other windows. Stop recording before entering passwords. Macro steps are stored **in plain text** in `%LOCALAPPDATA%\RainyStudio\macros.json`. Full settings exports and pre-update backups include macros. Resetting the app preserves them.
+
+Audio is processed locally. Update checks contact GitHub manually or once a day if enabled. Daily checks are off by default. Macro steps are not sent to GitHub. Playing a macro can open a website or start an application.
 
 ## Building from source
 
