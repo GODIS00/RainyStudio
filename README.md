@@ -4,7 +4,7 @@
 
 [Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [Русский](docs/README.ru.md)
 
-**Rainy Studio 1.0.0-beta** lets you configure 18 built-in effects, keys and the knob on the Wobkey Rainy 75 Pro with factory firmware V0111. With **V9**, the keyboard stores up to five mixes and plays them over USB or 2.4 GHz with the app closed.
+**Rainy Studio 1.0.0-beta** lets you configure 18 built-in effects and key assignments on the Wobkey Rainy 75 Pro with factory firmware V0111. With **V9**, the keyboard stores up to five mixes and plays them over USB or 2.4 GHz with the app closed.
 
 ![Effects](docs/img/effects-en.png)
 
@@ -15,7 +15,7 @@
 - 35 animations: flowing colors, key reactions, an equalizer, system load. Plus the 18 factory ones.
 - 15 ready-made mixes and a constructor with up to six layers. Drag to reorder colors and undo layer edits.
 - Per-key painting, gradients, saved profiles, .rainy files to share a look.
-- Remapping of keys and the knob on the main and Fn layers.
+- Key remapping on the main and Fn layers.
 - A lighting profile for each program, global shortcuts.
 - Battery level, alerts, lights off when nobody types.
 - Eight languages.
