@@ -386,6 +386,7 @@ class LayerPanel(QWidget):
                 if effect.group==group:
                     part.addAction(tr(effect.name),lambda checked=False,key=effect.id:self.insert(False,key))
         menu.exec(self.plus.mapToGlobal(self.plus.rect().topLeft()))
+        menu.deleteLater()
 
     def insert(self,duplicate,effect="stars"):
         if len(self.mix.items)<layers.LIMIT:
@@ -433,6 +434,7 @@ class LayerPanel(QWidget):
             host.slots = Slots(self)
             host.slots.read()
             host.slots.exec()
+            host.slots.deleteLater()  # its parent would keep it for good
             host.slots = None
             return
         blob = self.packed()
@@ -475,10 +477,13 @@ class LayerPanel(QWidget):
             for name in self.presets:
                 remove.addAction(name.replace("&","&&"),lambda checked=False,n=name:self.discard(n))
         menu.exec(self.mapToGlobal(self.rect().topLeft()))
+        menu.deleteLater()
 
     def gallery(self):
         from ready import Gallery
-        Gallery(self.owner.host,self.show_items).exec()
+        window = Gallery(self.owner.host,self.show_items)
+        window.exec()
+        window.deleteLater()
 
     def discard(self,name):
         if QMessageBox.question(self,tr("Мои миксы"),tr("Удалить")+"?",

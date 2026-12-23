@@ -1,18 +1,22 @@
 """New versions from GitHub Releases. Nothing goes online unless the user presses the
 button or switches the daily check on. A file is used only if its hash stands in
 SHA256SUMS.txt and that list carries a signature made with the release key."""
+import ctypes
 import hashlib
 import json
+import msvcrt
 import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
+from ctypes import wintypes
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
@@ -100,21 +104,39 @@ def signed(message, signature, key=None):
 # -- releases ------------------------------------------------------------------------
 def number(text):
     """"v0.9.2-beta" as something to compare. A final version beats its beta."""
-    found = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(-beta)?", text)
-    return (*map(int, found.groups()[:3]), not found[4]) if found else None
+    if not isinstance(text, str):
+        return None
+    found = re.fullmatch(r"v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})(?:-(beta|rc)(?:\.(\d{1,9}))?)?", text)
+    if not found:
+        return None
+    major, minor, fix, stage, revision = found.groups()
+    return (int(major), int(minor), int(fix), {None: 2, "rc": 1, "beta": 0}[stage], int(revision or 1))
 
 
 def newest(releases, current=VERSION):
-    """The newest release above the current version, or None."""
+    """Stable builds stay on the stable channel. Beta builds may advance to RC and stable."""
+    installed_rank = number(current)
+    if installed_rank is None or not isinstance(releases, list):
+        raise ValueError("Invalid release metadata")
     best = None
     for item in releases:
-        if not isinstance(item, dict) or item.get("draft") or item.get("prerelease"):
+        if not isinstance(item, dict) or item.get("draft"):
             continue
-        rank = number(str(item.get("tag_name")))
-        if rank and rank > number(current) and (best is None or rank > best["rank"]):
-            files = {a["name"]: a["browser_download_url"] for a in item.get("assets") or ()}
-            best = {"rank": rank, "version": item["tag_name"].removeprefix("v"), "files": files,
-                    "notes": str(item.get("body") or "")}
+        tag = item.get("tag_name")
+        rank = number(tag)
+        if not rank or rank <= installed_rank or (best and rank <= best["rank"]):
+            continue
+        if installed_rank[3] == 2 and (item.get("prerelease") or rank[3] != 2):
+            continue
+        if item.get("prerelease") and rank[3] == 2:
+            continue
+        assets = item.get("assets", [])
+        if not isinstance(assets, list):
+            continue
+        files = {a["name"]: a["browser_download_url"] for a in assets if isinstance(a, dict)
+                 and isinstance(a.get("name"), str) and isinstance(a.get("browser_download_url"), str)}
+        best = {"rank": rank, "version": tag.removeprefix("v"), "files": files,
+                "notes": str(item.get("body") or "")}
     return best
 
 
@@ -125,7 +147,7 @@ def notes(text, language):
 
 
 def fetch(url, limit, progress=None, target=None):
-    if not url.startswith("https://"):
+    if not isinstance(url, str) or not url.startswith("https://"):
         raise ValueError("Not https")
     ask = urllib.request.Request(url, headers={"User-Agent": "RainyStudio"})
     with urllib.request.urlopen(ask, timeout=20) as reply:
@@ -178,20 +200,35 @@ def expected(sums, signature, name):
 
 def download(release, progress=None, folder=None):
     """Returns the checked file and its hash."""
+    if not number(release["version"]):
+        raise ValueError("Invalid version")
     name, files = wanted(release["version"]), release["files"]
     if not {name, SUMS, SIGNATURE} <= files.keys():
         raise Unsigned(name)
     value = expected(fetch(files[SUMS], 65536), fetch(files[SIGNATURE], 1024), name)
     folder = Path(folder or PROFILE.parent / "updates")
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
-    fresh = folder / (name + ".part")
-    with fresh.open("wb") as target:
-        fetch(files[name], LIMIT, progress, target)
-    if digest(fresh) != value:
-        fresh.unlink()
-        raise Forged(name)
-    return fresh.replace(folder / name), value
+    folder.mkdir(parents=True, exist_ok=True)
+    # A failed download must never remove a previous verified file or unrelated data.
+    fresh = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False) as target:
+            fresh = Path(target.name)
+            fetch(files[name], LIMIT, progress, target)
+            target.flush()
+            os.fsync(target.fileno())
+        if digest(fresh) != value:
+            raise Forged(name)
+        done = fresh.replace(folder / name)
+        for old in folder.iterdir():  # what earlier updates left, nothing else
+            if old != done and re.fullmatch(r"RainyStudio-.+-(setup\.exe|portable\.zip)|tmp\w+\.part", old.name):
+                try:
+                    old.unlink()
+                except OSError:
+                    pass  # an installer that still runs
+        return done, value
+    finally:
+        if fresh is not None:
+            fresh.unlink(missing_ok=True)
 
 
 def keep_settings(version=VERSION):
@@ -202,14 +239,32 @@ def keep_settings(version=VERSION):
             shutil.copy2(PROFILE.parent / name, folder / name)
 
 
+def hold(path):
+    """Opens a file so that nobody can write, replace or delete it until it is closed."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                   wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    # GENERIC_READ, others may only read, the file must exist.
+    handle = kernel.CreateFileW(str(path), 0x80000000, 1, None, 3, 0, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), "rb")
+
+
 def launch(path, value):
-    """Starts the installer after the program has finished. Checked once more:
-    the file has been lying in a folder anybody may write to."""
-    if digest(path) != value:
-        journal.LOG.error("The installer changed after the download")
+    """Starts the installer after the program has finished. Checked once more: the file
+    has been lying in a folder anybody may write to. It is held until it runs."""
+    try:
+        with hold(path) as src:
+            if hashlib.file_digest(src, "sha256").hexdigest() != value:
+                journal.LOG.error("The installer changed after the download")
+                return False
+            os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            return QProcess.startDetached(str(path), [])[0]
+    except OSError:
+        journal.LOG.exception("Installer unavailable")
         return False
-    os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    return QProcess.startDetached(str(path), [])[0]
 
 
 class Updates(QWidget):

@@ -61,6 +61,10 @@ class LinkError(Exception):
     pass
 
 
+class WriteFailed(LinkError):
+    """Device is online, but could not persist the configuration."""
+
+
 class Rejected(LinkError):
     """The firmware answered 0xEE: the staged frame is incomplete or stale."""
 
@@ -118,19 +122,21 @@ def battery(device, timeout=0.45):
 
 
 def version(device, timeout=0.45):
-    """Extension version: 0 for images before v3 (they reject op 29)."""
-    packet = request(29, secrets.token_bytes(2))
+    """Extension version: 0 for images before v3 (they reject op 29). Silence is
+    no answer: a keyboard taken for an old one would stay so until it is unplugged."""
     drain(device)
-    if device.write(b"\0" + packet) != 33:
-        return 0
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        reply = bytes(device.read(32, max(1, int(1000 * (deadline - time.monotonic())))))
-        if not reply:
-            break
-        if len(reply) == 32 and reply[:3] == packet[:3] and reply[5:12] == packet[5:12] and reply[3] == 0xA7:
-            return reply[12] if reply[4] in (0x10, 0x11) else 0
-    return 0
+    for _ in range(3):
+        packet = request(29, secrets.token_bytes(2))
+        if device.write(b"\0" + packet) != 33:
+            raise LinkError("Не удалось передать запрос")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            reply = bytes(device.read(32, max(1, int(1000 * (deadline - time.monotonic())))))
+            if not reply:
+                break
+            if len(reply) == 32 and reply[:3] == packet[:3] and reply[5:12] == packet[5:12] and reply[3] == 0xA7:
+                return reply[12] if reply[4] in (0x10, 0x11) else 0
+    raise LinkError("Нет ответа. Разбуди клавиатуру и повтори попытку.")
 
 
 def exchange(device, packet, attempts=3, timeout=0.45, first=0.2):
@@ -153,6 +159,8 @@ def exchange(device, packet, attempts=3, timeout=0.45, first=0.2):
                 continue
             if reply[3] != 0xA7:
                 return None
+            if reply[4] == 0xed:
+                raise WriteFailed("Ошибка записи")
             if reply[4] not in (0x10, 0x11):
                 raise Rejected("Клавиатура отклонила профиль. Повтори отправку.")
             return reply[4] == 0x11
@@ -201,6 +209,8 @@ def ask(device, op, body=b"", timeout=0.45, need="V8"):
             if not reply:
                 break
             if len(reply) == 32 and reply[:3] == packet[:3] and reply[5:12] == packet[5:12]:
+                if reply[3:5] == b"\xa7\xed":
+                    raise WriteFailed("Ошибка записи")
                 if reply[3] != 0xA7 or reply[4] not in (0x10, 0x11):
                     raise Rejected("Нужна прошивка " + need)
                 return reply
@@ -220,6 +230,7 @@ def mix_status(device, timeout=0.45):
         "load": struct.unpack("<3H", reply[21:27]),
         # V9: the chosen slot, minutes until the light goes out, a key overruled the program.
         "slot": reply[27] if new else 0, "idle": reply[28] if new else None, "taken": new and bool(reply[29] & 1),
+        "minor": reply[30] if new else 0,  # V9.2 says 2, the ones before 0
     }
 
 
@@ -231,12 +242,16 @@ def slot_state(device, n, timeout=0.45):
 
 def slot_read(device, n, length, crc, timeout=0.45):
     """The mix as it was stored. None when it does not match its checksum."""
+    if not 0 <= n < SLOTS or length not in (52, 100, 148, 196, 244, 292, 535):
+        return None
     blob = b"".join(ask(device, MIX_READ, bytes([n, i]), timeout, "V9")[12:32] for i in range((length + 19) // 20))[:length]
     return blob if zlib.crc32(blob) == crc else None
 
 
 def upload(device, blob, timeout=0.45, slot=0):
     """Sends a packed mix. The keyboard starts it and writes it to its flash."""
+    if not 0 <= slot < SLOTS or not 1 <= len(blob) <= 535:
+        raise ValueError("Invalid mix or slot")
     token = secrets.token_bytes(2)
     for i in range(0, len(blob), 20):
         exchange(device, request(MIX_BLOCK + i // 20, token, blob[i : i + 20]), timeout=timeout)
@@ -500,6 +515,7 @@ class Link:
     def __init__(self):
         self.news = []  # for the journal
         self.idle = None  # minutes, kept by firmware V9
+        self.minor = 0  # 2 = V9.2
         self.blobs = {}  # mixes read from the keyboard, by checksum
         self.device = None
         self.pid = None
@@ -535,7 +551,8 @@ class Link:
         self.idle = None
         if self.streamer.version >= 9:
             try:
-                self.idle = mix_status(self.device, self.timeout)["idle"]
+                state = mix_status(self.device, self.timeout)
+                self.idle, self.minor = state["idle"], state["minor"]
             except (OSError, LinkError):
                 pass
         if self.streamer.version < 8:
@@ -556,6 +573,9 @@ class Link:
     def close(self):
         self.cached = None
         self.mix = self.stock = False
+        self.blobs.clear()
+        self.idle = None
+        self.minor = 0
         self.streamer.version = 0
         self.streamer.reset()
         self.stage.reset()
@@ -613,11 +633,13 @@ class Link:
                 stock = stock or (pid, path)
                 self.close()
                 continue
-            self.preferred = pid
             try:
                 self.streamer.version = version(device, self.timeout)
-            except OSError:
-                self.streamer.version = 0
+            except (OSError, LinkError) as exc:
+                errors.append(str(exc))
+                self.close()
+                continue
+            self.preferred = pid
             self.reopened()
             return active
         if stock:
@@ -678,38 +700,53 @@ class Link:
         for n in range(SLOTS):
             state = slot_state(self.device, n, self.timeout)
             if state["filled"]:
-                if state["crc"] not in self.blobs:
-                    self.blobs[state["crc"]] = slot_read(self.device, n, state["length"], state["crc"], self.timeout)
-                state["blob"] = self.blobs[state["crc"]]
+                key = (n, state["length"], state["crc"])
+                blob = self.blobs.get(key)
+                if blob is None:
+                    blob = slot_read(self.device, n, state["length"], state["crc"], self.timeout)
+                state["blob"] = blob
             found.append(state)
+        self.blobs = {(i, s["length"], s["crc"]): s["blob"]
+                      for i, s in enumerate(found) if s.get("blob")}
         return found
 
     def choose(self, n):
         """Plays a stored mix, NOBODY = the stock effects."""
         if n != NOBODY:
             self.carrier(keep=True)
-        ask(self.device, MIX_CHOOSE, bytes([n]), self.timeout, "V9")
+        try:
+            ask(self.device, MIX_CHOOSE, bytes([n]), self.timeout, "V9")
+        except WriteFailed as exc:
+            self.note = str(exc) if n == NOBODY else self.unsaved()  # chosen all the same
         self.streamer.reset()
         self.stage.reset()
         transfer(self.device, None, self.timeout)
         self.mix, self.cached = n != NOBODY, False
 
+    @staticmethod
+    def unsaved():
+        from languages import tr
+        return tr("Микс играет, но не записался в память и пропадёт после выключения")
+
     def keep_mix(self, blob, slot=0):
         """Writes the constructor's mix into the keyboard and lets it play there."""
-        from languages import tr
         if slot and self.streamer.version < 9:
             raise LinkError("Нужна прошивка V9. Она есть в настройках.")
         if self.streamer.version < 7:
-            raise LinkError("Для записи микса нужна прошивка V8. Она есть в настройках.")
+            raise LinkError("Для записи микса нужна прошивка V7 или новее.")
         self.carrier(keep=True)
-        state = upload(self.device, blob, self.timeout, slot)
+        self.blobs.clear()
+        try:
+            saved = upload(self.device, blob, self.timeout, slot)["saved"]
+        except WriteFailed:
+            saved = False  # the mix plays, the keyboard could not note the choice
         # Leave the stage: the program's last frame would cover the mix.
         self.streamer.reset()
         self.cached = None
         transfer(self.device, None, self.timeout)
         self.mix, self.cached = True, False
-        if not state["saved"]:
-            self.note = tr("Микс играет, но не записался в память и пропадёт после выключения")
+        if not saved:
+            self.note = self.unsaved()
 
     def look_for_mix(self, off=False):
         """Refreshes self.mix. off: the stock effects were chosen, not the mix."""
@@ -784,7 +821,7 @@ class Link:
             return label, active, battery(self.device, self.timeout) if self.streamer.version >= 6 else None
         if action == "mirror":
             return label, active, snapshot(self.device, self.timeout)
-        if action in ("settings", "effects", "fn", "assign", "assign_knob", "level", "restore_keys", "color"):
+        if action in ("settings", "effects", "fn", "assign", "level", "restore_keys", "color"):
             from native import execute
 
             if action == "effects":
@@ -903,11 +940,11 @@ class Link:
 
 LINK = Link()
 # What the factory firmware can do as well.
-VIA_ACTIONS = ("settings", "effects", "level", "color", "fn", "assign", "assign_knob", "restore_keys")
+VIA_ACTIONS = ("settings", "effects", "level", "color", "fn", "assign", "restore_keys")
 TAKEN = "taken"  # the result when a mix key overruled the program
 ACTIONS = (
     "animate", "probe", "send", "reset", "restore", "settings", "effects", "fn", "assign",
-    "battery", "mirror", "level", "restore_keys", "assign_knob", "color", "keep_mix", "play", "rest",
+    "battery", "mirror", "level", "restore_keys", "color", "keep_mix", "play", "rest",
     "inspect", "lamp", "slots", "choose", "idle", "mix_keys",
 )
 
@@ -919,13 +956,13 @@ def connect(action="probe", frame=None):
         raise ValueError("Missing or incomplete frame")
     try:
         return LINK.run(action, frame)
-    except DisplayWarning:
+    except (DisplayWarning, WriteFailed):
         raise
     except (OSError, LinkError) as first:
         LINK.trouble = LINK.trouble or f"{action} failed: {first}"
         LINK.close()
         # Writes that change persistent state are not repeated blindly.
-        if action in ("assign", "assign_knob", "effects", "level", "restore_keys", "color", "keep_mix", "mix_keys") or (action == "reset" and frame == "stock"):
+        if action in ("assign", "effects", "level", "restore_keys", "color", "keep_mix", "mix_keys", "choose", "idle") or (action == "reset" and frame == "stock"):
             raise
         try:
             return LINK.run(action, frame)

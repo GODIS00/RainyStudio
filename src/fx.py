@@ -1508,6 +1508,7 @@ class Audio:
     RATE = 48000
     SIZE = 2048
     HOP = 1600  # 30 spectra a second, as many as there are frames
+    RECHECK = 2.0  # seconds between two looks at which device Windows plays to
 
     def __init__(self):
         self.bands = [0.0] * self.BANDS
@@ -1576,10 +1577,16 @@ class Audio:
         while self.running:
             try:
                 speaker = sc.default_speaker()
-                mic = sc.get_microphone(id=str(speaker.name), include_loopback=True)
+                mic = sc.get_microphone(id=str(speaker.id), include_loopback=True)
+                checked = time.monotonic()
                 with mic.recorder(samplerate=self.RATE, channels=2, blocksize=4800) as rec:
                     self.error = ""
                     while self.running:
+                        if time.monotonic() - checked > self.RECHECK:
+                            # The old device does not fail when another one is chosen, it falls silent.
+                            checked = time.monotonic()
+                            if sc.default_speaker().id != speaker.id:
+                                break
                         data = rec.record(numframes=self.HOP)
                         mono = data.mean(axis=1) if data.ndim > 1 else data
                         buf = np.concatenate([buf, mono])[-self.SIZE :]

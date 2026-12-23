@@ -37,7 +37,7 @@ info = VSVersionInfo(
         VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 
 a = Analysis([str(SRC / 'studio.py')], pathex=[str(SRC)], binaries=binaries, datas=datas, hiddenimports=hiddenimports,
-             excludes=['setuptools', '_distutils_hack', 'pkg_resources', 'PySide6.QtNetwork'])
+             excludes=['PIL', 'setuptools', '_distutils_hack', 'pkg_resources', 'PySide6.QtNetwork'])
 # What the hooks add and the program never loads. Less to read at the start, less to unpack.
 EXTRA = ('opengl32sw.dll', 'qdirect2d.dll', 'qminimal.dll', 'qoffscreen.dll', 'Qt6Network.dll', 'Qt6Svg.dll',
          'qsvg.dll', 'qsvgicon.dll', 'qtiff.dll', 'qicns.dll', 'qtga.dll', 'qwbmp.dll', 'qtuiotouchplugin.dll',

@@ -21,7 +21,7 @@ class SettingsTests(unittest.TestCase):
         crc = {name: bytes.fromhex(value)[::-1] for value, name in update.KNOWN.items()}
         for name in update.IMAGES:
             self.assertEqual(update.image(name)[-4:], crc[name])
-        for source, target in (("studio", "stock"), ("v6", "v9"), ("v7", "v9"), ("v8a", "v9"), ("v8", "v9"), ("stock", "v9"), ("v9", "stock")):
+        for source, target in (("studio", "stock"), ("v6", "v9"), ("v7", "v9"), ("v8a", "v9"), ("v8", "v9"), ("stock", "v9"), ("v9-original", "v9"), ("v9", "stock")):
             dev = Mock()
             dev.write.return_value = 64
             dev.read.return_value = bytes.fromhex("05020000")

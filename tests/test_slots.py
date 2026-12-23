@@ -66,6 +66,16 @@ class LinkTests(unittest.TestCase):
         self.board.dispatch()
         self.board.tick(16000000)
 
+    def test_retry_after_bad_read(self):
+        blob = mix.pack(plain("#123456"))
+        self.link.run("keep_mix", (blob, 2))
+        with patch("protocol.slot_read", return_value=None):
+            self.assertIsNone(self.link.slots()[2]["blob"])
+        self.assertEqual(self.link.slots()[2]["blob"], blob)
+        with patch("protocol.ask") as ask:
+            self.assertIsNone(protocol.slot_read(self.board, 0, 65535, 0))
+            ask.assert_not_called()
+
     def test_slots(self):
         blobs = {n: mix.pack(plain(c)) for n, c in ((0, "#c80000"), (3, "#0000c8"))}
         for n, blob in blobs.items():
@@ -131,10 +141,8 @@ class KeyTests(unittest.TestCase):
         for n in range(5):
             codes[16 + n] = 0x1E + n
         codes[18] = 0x7F02
-        with patch("native.mapping", side_effect=lambda dev, layer: tuple(codes)), patch(
-            "native.knobs", return_value={}
-        ), patch("native.write_key", side_effect=lambda dev, layer, idx, code: codes.__setitem__(idx, code)) as write:
-            (fn, _, _), busy = native.mix_keys(None)
+        with patch("native.mapping", side_effect=lambda dev, layer: tuple(codes)), patch("native.write_key", side_effect=lambda dev, layer, idx, code: codes.__setitem__(idx, code)) as write:
+            (fn, _), busy = native.mix_keys(None)
             self.assertEqual(fn[16:21], (0x7E40, 0x7E41, 0x7F02, 0x7E43, 0x7E44))
             self.assertEqual((busy, write.call_count), ([3], 4))
             native.mix_keys(None)
@@ -157,6 +165,18 @@ class WindowTests(unittest.TestCase):
         self.w = studio.Studio()
         self.w.setAttribute(Qt.WA_DontShowOnScreen)
         self.addCleanup(self.w.close)
+
+    def test_open_drawing(self):
+        from slots import Slots
+        drawing = [f"#{k:06x}" for k in range(81)]
+        panel = self.w.effects.layers
+        window = Slots(panel)
+        blob = mix.pack([layers.layer("breath", 100, 0)], drawing)
+        self.assertIsNone(mix.unpack(blob[:-1]))
+        window.states = [{"blob": blob}]
+        window.open(0)
+        self.assertEqual(self.w.board.colors, drawing)
+        self.assertEqual(panel.packed(), blob)
 
     def test_window(self):
         from slots import Slots

@@ -53,6 +53,15 @@ class SignatureTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_numbered_beta(self):
+        order = ["1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.10", "1.0.0-rc.1", "1.0.0"]
+        for a, b in zip(order, order[1:]):
+            self.assertLess(updater.number(a), updater.number(b))
+        releases = [{"tag_name": "v1.0.0-beta.2", "prerelease": True}]
+        self.assertEqual(updater.newest(releases, order[0])["version"], order[1])
+        self.assertIsNone(updater.newest(releases, "0.9.9"))
+        self.assertIsNone(updater.newest([{"tag_name": "v1.1.0-beta"}], "1.0.0"))
+
     def test_choice(self):
         found = updater.newest([release("v0.9.1-beta"), release("v0.10.0-beta"), release("v0.9.9-beta"),
                                 release("v2.0.0", draft=True), release("v3.0.0", prerelease=True),
@@ -89,7 +98,11 @@ class ReleaseTests(unittest.TestCase):
                 return updater.download({"version": "1.2.3", "files": {n: n for n in files}}, folder=folder)
 
         line = hashlib.sha256(content).hexdigest() + "  " + name + "\n"
+        folder.mkdir(parents=True, exist_ok=True)
+        other = folder / "unrelated.txt"
+        other.write_bytes(b"keep")
         path, value = attempt(line)
+        self.assertEqual(other.read_bytes(), b"keep")
         self.assertEqual(path.read_bytes(), content)
         with patch.object(updater.QProcess, "startDetached", return_value=(True, 1)) as start:
             path.write_bytes(b"swapped")
@@ -99,7 +112,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertTrue(updater.launch(path, value))
         with self.assertRaises(updater.Forged):
             attempt(line, got=b"other program")
-        self.assertEqual(list(folder.iterdir()), [])
+        self.assertEqual(set(folder.iterdir()), {path, other})
+        self.assertEqual(path.read_bytes(), content)
         with self.assertRaises(updater.Forged):
             attempt(line, signature=bytes(64))
         with self.assertRaises(updater.Forged):

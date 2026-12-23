@@ -7,7 +7,7 @@ from statistics import median
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from firmware import update
@@ -41,14 +41,14 @@ def state(host):
     return "factory" if host.active is None else "old"
 
 
-def firmware_name(crc=None, version=0, stock=False):
+def firmware_name(crc=None, version=0, stock=False, minor=0):
     known = update.KNOWN.get(crc)
     if known == "stock" or (known is None and stock):
         return tr("Заводская V0111")
-    named = {"v8": "V8.1", "v8-original": "V8", "v8a": "V8", "studio": "V5"}
+    named = {"v9": "V9.2", "v9-first": "V9.1", "v9-original": "V9", "v8": "V8.1", "v8-original": "V8", "v8a": "V8", "studio": "V5"}
     if known:
         return "Rainy Studio " + named.get(known, known[:2].upper())
-    return f"Rainy Studio V{version}" if version else "Rainy Studio"
+    return f"Rainy Studio V{version}" + (f".{minor}" if minor else "") if version else "Rainy Studio"
 
 
 def report(host, info):
@@ -202,8 +202,11 @@ class Device(QWidget):
         times = self.info.get("times")
         values = dict(
             model="Wobkey Rainy 75 Pro" if answers else "—",
-            firmware=firmware_name(self.info.get("crc"), protocol.LINK.streamer.version, h.active is None)
-            + ("  ·  " + tr("в настройках есть V9") if 0 < protocol.LINK.streamer.version < 9 else "")
+            firmware=firmware_name(self.info.get("crc"), protocol.LINK.streamer.version, h.active is None,
+                                   protocol.LINK.minor)
+            + ("  ·  " + tr("в настройках есть V9.2")
+               if 0 < protocol.LINK.streamer.version < 9 or (protocol.LINK.streamer.version == 9 and protocol.LINK.minor < 2)
+               else "")
             if answers else "—",
             port=tr(h.last_port) if answers else tr("○  Нет связи").removeprefix("○  "),
             battery=h.automation.status() or "—",
@@ -462,7 +465,7 @@ class Assistant(QWidget):
         tiles = [Tile(*each, lambda n=n: host.switch(n)) for n, each in enumerate((
             ("\ue945", "Анимации", "Готовые эффекты и свои слои"),
             ("\ue790", "Раскраска", "Свой цвет для каждой клавиши"),
-            ("\ue765", "Клавиши", "Новые действия для клавиш и крутилки")))]
+            ("\ue765", "Клавиши", "Новые действия для клавиш")))]
         for tile in tiles:
             line.addWidget(tile, 1)
         self.begin = tiles[0]

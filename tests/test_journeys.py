@@ -26,7 +26,7 @@ except update.Missing as error:
 
 
 class Via:
-    """The factory half: lighting, key layers and the knob, as VIA asks for them."""
+    """The factory half: lighting and key layers, as VIA asks for them."""
 
     def __init__(self):
         self.light = {1: [7], 2: [10], 3: [2], 4: [6, 255]}
@@ -35,7 +35,6 @@ class Via:
             for idx in range(81):
                 pos = native.MATRIX.index(idx) * 2
                 self.keys[layer][pos:pos + 2] = (0x04 + idx % 90).to_bytes(2, "big")
-        self.knob = {(layer, way): (0xAA, 0xA9)[way] for layer in (0, 1) for way in (0, 1)}
         self.saved = 0
 
     def answer(self, data):
@@ -51,10 +50,8 @@ class Via:
         elif data[0] == 5:
             pos = (data[2] * 16 + data[3]) * 2
             self.keys[data[1]][pos:pos + 2] = data[4:6]
-        elif data[0] == 0x14:
-            out[4:6] = self.knob[data[1], data[3]].to_bytes(2, "big")
-        elif data[0] == 0x15:
-            self.knob[data[1], data[3]] = int.from_bytes(data[4:6], "big")
+        elif data[0] in (0x14, 0x15):
+            raise AssertionError("Unexpected VIA encoder command")
         return bytes(out)
 
 

@@ -22,7 +22,7 @@ import protocol
 import ready
 import studio
 
-SNAP = ((4,) * 81, (5,) * 81, {0: (170, 169), 1: (170, 169)})
+SNAP = ((4,) * 81, (5,) * 81)
 MIX = [layers.layer("stars", 60, 1), layers.layer("aurora", 90, 0, speed=7)]
 
 
@@ -39,6 +39,12 @@ class FileTests(unittest.TestCase):
         for key in self.parts:
             looks.write(self.path, "x", {key: self.parts[key]})
             self.assertEqual(list(looks.read(self.path)[1]), [key])
+
+    def test_import_legacy_rainy_layout(self):
+        layout = dict(self.parts["layout"], knobs=[[170, 169], [170, 169]])
+        looks.write(self.path, "old", {"layout": layout})
+        _, parts = looks.read(self.path)
+        self.assertEqual(configs.unpack(parts["layout"]), {"layers": {0: list(SNAP[1]), 1: list(SNAP[0])}})
 
     def test_only_what_was_chosen_is_inside(self):
         looks.write(self.path, "x", {"mix": MIX})

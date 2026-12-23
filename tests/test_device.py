@@ -188,7 +188,7 @@ class WindowTests(unittest.TestCase):
         info = dict(port="USB", version=8, crc="1f947630", times=[1.0, 2.0, 9.0], lost=1)
         self.w.received("inspect", None, ("USB", False, info), None)
         shown = {key: value.text() for key, value in page.values.items()}
-        self.assertEqual(shown["firmware"], "Rainy Studio V8.1  ·  в настройках есть V9")
+        self.assertEqual(shown["firmware"], "Rainy Studio V8.1  ·  в настройках есть V9.2")
         self.assertEqual((shown["delay"], shown["lost"]), ("2 / 9 ms", "1 / 4"))
         self.w.received("probe", None, None, "gone")
         page.refresh()
@@ -245,10 +245,10 @@ class WindowTests(unittest.TestCase):
         self.submit.reset_mock()
         self.answer("USB", False, 8)
         self.assertIn("fn", [c.args[0] for c in self.submit.call_args_list])
-        self.w.fn.backup = {0: (5,) * 81, 1: (4,) * 81, "knobs": {0: (170, 169), 1: (170, 169)}}
-        self.w.received("fn", None, ("USB", False, ((4,) * 81, (5,) * 81, {0: (170, 169), 1: (170, 169)})), None)
+        self.w.fn.backup = {0: (5,) * 81, 1: (4,) * 81}
+        self.w.received("fn", None, ("USB", False, ((4,) * 81, (5,) * 81)), None)
         self.assertTrue(self.w.fn.capture_button.isEnabled())
-        self.assertTrue(all(b.isEnabled() for b in self.w.fn.knob_buttons))
+        self.assertEqual(self.w.fn.snapshot(), ((4,) * 81, (5,) * 81))
 
     def test_report_keeps_secrets(self):
         self.w.library["Secret name"] = (["#000000"] * 81, 100)

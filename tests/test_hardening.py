@@ -19,7 +19,7 @@ class Transport(unittest.TestCase):
             link.run.assert_called_once_with("rest", automation.DARK)
 
     def test_persistent_writes_are_not_replayed(self):
-        for action, data in (("keep_mix", b"x"), ("reset", "stock")):
+        for action, data in (("keep_mix", b"x"), ("reset", "stock"), ("idle", 3), ("choose", 1)):
             with patch.object(protocol, "LINK") as link:
                 link.run.side_effect = protocol.LinkError("lost")
                 with self.assertRaises(protocol.LinkError):
@@ -29,11 +29,12 @@ class Transport(unittest.TestCase):
 
     def test_short_version_reply(self):
         packet = protocol.request(29, b"RS")
+        whole = packet[:3] + bytes([167, 16]) + packet[5:12]
         dev = Mock()
         dev.write.return_value = 33
-        dev.read.side_effect = [packet[:3] + bytes([167, 16]) + packet[5:12], b""]
+        dev.read.side_effect = [whole, b"", whole + bytes([9]) + bytes(19)]
         with patch("protocol.drain"), patch("protocol.secrets.token_bytes", return_value=b"RS"):
-            self.assertEqual(protocol.version(dev), 0)
+            self.assertEqual(protocol.version(dev), 9)
 
     def test_bad_backup_preserved(self):
         from pages import KeysPage
@@ -114,6 +115,38 @@ class Flash(unittest.TestCase):
         self.assertFalse(protocol.mix_status(board)["enabled"])
         emu.Player(items, board, drawing=["#112233"] * 81)
         self.assertTrue(protocol.mix_status(board)["saved"])
+
+    def test_config_ignores_foreign_tag(self):
+        board = self.emu.Board()
+        start = self.emu.SECTOR + 5 * 4096
+        board.flash[start + 4088:start + 4096] = bytes([165]) + b"foreign"
+        before = bytes(board.flash)
+        with self.assertRaises(protocol.WriteFailed):
+            protocol.ask(board, protocol.MIX_IDLE, bytes([5]))
+        self.assertEqual(bytes(board.flash), before)
+        self.assertEqual(board.erased, 0)
+        self.assertEqual(protocol.mix_status(board)["idle"], 0)
+
+    def test_lost_config_write_can_be_retried(self):
+        emu = self.emu
+
+        class Lost(emu.Board):
+            fail = True
+
+            def flash_write(self, cpu, *args):
+                if self.fail and self.args()[0] >= emu.SECTOR + 5 * 4096:
+                    self.fail = False
+                    self.back()
+                    return
+                super().flash_write(cpu, *args)
+
+        board = Lost()
+        with self.assertRaises(protocol.WriteFailed):
+            protocol.ask(board, protocol.MIX_IDLE, bytes([7]))
+        self.assertEqual(protocol.mix_status(board)["idle"], 0)
+        protocol.ask(board, protocol.MIX_IDLE, bytes([7]))
+        board.cold()
+        self.assertEqual(protocol.mix_status(board)["idle"], 7)
 
     def test_invalid_mix_does_not_erase(self):
         import layers

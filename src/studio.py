@@ -192,6 +192,10 @@ class Connection(QObject):
             try:
                 result = protocol.connect(action, frame)
                 error = protocol.LINK.note or None
+            except protocol.WriteFailed as exc:
+                result = None
+                error = str(exc)
+                journal.LOG.warning("Configuration write failed: %s", action)
             except protocol.DisplayWarning as exc:
                 result = (exc.label, True, True)
                 error = str(exc)
@@ -486,6 +490,7 @@ class Studio(QWidget):
         auto.setChecked(self.seed_auto)
         menu.addAction(tr("Свой цвет…"), self.custom_seed)
         menu.exec(QCursor.pos())
+        menu.deleteLater()
 
     def custom_seed(self):
         from PySide6.QtWidgets import QColorDialog
@@ -598,7 +603,7 @@ class Studio(QWidget):
         if action == "effects":
             self.live.setChecked(False)
             self.live_timer.stop()
-        if action in ("assign", "assign_knob", "restore_keys"):
+        if action in ("assign", "restore_keys"):
             self.fn.busy(True)
         self.notify("Обмен с клавиатурой…")
         self.connection.submit(action, payload)
@@ -781,7 +786,7 @@ class Studio(QWidget):
             mine.addSeparator()
         for name, items in MIXES.items():
             entry(mine, tr(name), self.play_mix, items)
-        filled = [n for n, state in enumerate(self.stored or []) if state["filled"]]
+        filled = [n for n, state in enumerate(self.stored or []) if state.get("blob")]
         if filled and self.online and protocol.LINK.streamer.version >= 9:
             kept = menu.addMenu(tr("Миксы в клавиатуре"))
             for n in filled:
@@ -1124,6 +1129,7 @@ class Studio(QWidget):
             for name in self.library:
                 remove.addAction(name.replace("&", "&&"), lambda checked=False, n=name: self.remove_profile(n))
         menu.exec(QCursor.pos())
+        menu.deleteLater()
 
     def remove_profile(self, name):
         if (
@@ -1374,13 +1380,22 @@ class Studio(QWidget):
             result = (result[0], result[1], False)
             if action in ("rest", "lamp"):
                 return
-        if action == "slots" and result is not None:
+        if result is None and error == "Ошибка записи":
+            if action == "idle":
+                protocol.LINK.idle = None  # avoid retrying every second on a protected sector
+            if self.slots is not None:
+                self.slots.received(action, result, error)
+            self.notify(error)
+            if self.exiting and not self.connection.running:
+                self.close()
+            return
+        if action == "slots" and result is not None and result[1] is not None:
             self.stored = result[2]
         if self.slots is not None:
             self.slots.received(action, result, error)
         elif action == "keep_mix" and result is not None:
             self.stored = None  # read again in a quiet moment
-        if action in ("slots", "idle") and result is not None:
+        if action in ("slots", "idle") and result is not None and result[1] is not None:
             if self.exiting and not self.connection.running:
                 self.close()
             return
@@ -1421,10 +1436,10 @@ class Studio(QWidget):
                 self.close()
             return
         if result is None:
-            if action in ("assign", "assign_knob", "restore_keys", "fn"):
+            if action in ("assign", "restore_keys", "fn"):
                 self.fn.busy(False)
             self.fn.absent(OFFLINE)
-            if action in ("assign", "assign_knob", "restore_keys"):
+            if action in ("assign", "restore_keys"):
                 self.fn.undo_pending = False
             if (action in ("animate", "play") and self.effects.streaming) or isinstance(frame, RuleFrame):
                 self.retrying = True
@@ -1433,6 +1448,7 @@ class Studio(QWidget):
                 self.effects.engine.idle()
                 self.retry_timer.start()
             idle = time.monotonic() - self.automation.used_at if self.automation.rest_timer.isActive() else None
+            self.stored = None
             self.link.lost(error, idle)
             self.port.setProperty("offline", True)
             self.port.style().unpolish(self.port)
@@ -1444,10 +1460,12 @@ class Studio(QWidget):
             self.notify(error)
         else:
             port, active, changed = result
-            self.link.found(port, protocol.LINK.streamer.version)
+            self.link.found(port, f"{protocol.LINK.streamer.version}.{protocol.LINK.minor}".removesuffix(".0"))
             if self.port.property("offline"):
                 self.port.setProperty("offline", False)
                 self.port.update()
+            if self.last_port != port or active is None:
+                self.stored = None
             had_change = self.active != active or self.last_port != port
             self.last_port = port
             self.active = active
@@ -1525,7 +1543,7 @@ class Studio(QWidget):
                 self.notify("Цвет эффекта записан в клавиатуру")
             elif action == "level":
                 self.notify(tr("Яркость клавиатуры") + f" {changed[1]}")
-            elif action in ("fn", "assign", "assign_knob", "restore_keys"):
+            elif action in ("fn", "assign", "restore_keys"):
                 if action == "fn":
                     self.fn.load(changed)
                 else:
@@ -1533,7 +1551,6 @@ class Studio(QWidget):
                 self.notify(
                     {
                         "assign": "Назначение записано в клавиатуру и проверено",
-                        "assign_knob": "Крутилка переназначена и проверена",
                         "restore_keys": "Раскладка восстановлена",
                     }.get(action, "Раскладка прочитана с клавиатуры")
                 )

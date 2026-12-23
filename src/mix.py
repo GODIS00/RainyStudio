@@ -75,13 +75,16 @@ def crc(blob):
 
 def unpack(blob):
     """Layers for the constructor out of a stored mix, top layer first. None if it is damaged."""
-    if len(blob) < 52 or blob[0] != 1 or not 1 <= blob[1] <= layers.LIMIT or len(blob) < 4 + 48 * blob[1]:
+    if (not blob or len(blob) < 52 or blob[0] != 1 or not 1 <= blob[1] <= layers.LIMIT
+            or blob[3] or blob[2] & ~3 or len(blob) != (535 if blob[2] & 2 else 4 + 48 * blob[1])):
         return None
     items = []
     for n in range(blob[1]):
         row = blob[4 + 48 * n : 52 + 48 * n]
         number, blend, opacity, colours, *values = struct.unpack("<4B7H", row[:18])
-        if number >= len(EFFECTS) or not 1 <= colours <= 6:
+        if (number >= len(EFFECTS) or not 1 <= colours <= 6 or blend >= len(layers.MODES)
+                or opacity > 100 or row[46] & 0xfe or not 1 <= row[47] <= 10
+                or (EFFECTS[number] == "breath" and not blob[2] & 2)):
             return None
         effect = catalog(EFFECTS[number])
         params = {p.key: p.check(v) for p, v in zip(effect.params, values)}

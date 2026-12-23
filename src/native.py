@@ -176,6 +176,7 @@ NAMES = {code: name for group in CATALOG.values() for code, name in group}
 MODS = [(0x01, "Ctrl"), (0x02, "Shift"), (0x04, "Alt"), (0x08, "Win")]
 RIGHT = 0x10
 MIXES = range(0x7E40, 0x7E47)  # firmware V9 and up understands them
+MACROS = range(0x7700, 0x7780)  # recorded in VIA
 SHORT = {
     **{0x7E40 + i: f"Mix {i + 1}" for i in range(5)}, 0x7E45: "Mix →", 0x7E46: "Mix",
     0x7820: "On/off", 0x7821: "Эффект", 0x7822: "Эфф −", 0x7823: "Hue +", 0x7824: "Hue −",
@@ -223,7 +224,7 @@ def short(code):
 
 
 def known(value):
-    if value in NAMES or value in ACTIONS:
+    if value in NAMES or value in ACTIONS or value in MACROS:
         return True
     parts = combo(value)
     return bool(parts) and parts[1] in NAMES and parts[1] <= 0xE7
@@ -237,20 +238,6 @@ def allowed(layer, idx, value, default):
         and idx not in PROTECTED_BY_LAYER[layer]
         and (known(value) or value == default)
     )
-
-
-# The knob: VIA encoder 0, turned left (0) or right (1).
-KNOB = {0: "Крутилка влево", 1: "Крутилка вправо"}
-
-
-def knob(dev, layer):
-    return tuple(
-        int.from_bytes(command(dev, [0x14, layer, 0, direction], 4)[4:6], "big") for direction in (0, 1)
-    )
-
-
-def knobs(dev):
-    return {layer: knob(dev, layer) for layer in LAYERS}
 
 
 def command(dev, cmd, check, attempts=2):
@@ -314,21 +301,25 @@ def mix_keys(dev):
     after = mapping(dev, 1)
     if any(after[i] != (0x7E40 + i - 16 if 16 <= i < 21 and i - 15 not in busy else before[i]) for i in range(81)):
         raise LinkError("Запись не подтвердилась. Обнови раскладку и проверь.")
-    return (after, mapping(dev, 0), knobs(dev)), busy
+    return (after, mapping(dev, 0)), busy
 
 
-def validate_layout(layers, encoders):
-    for group, length in ((layers, 81), (encoders, 2)):
-        if not isinstance(group, dict) or set(group) != {0, 1}:
+def validate_layout(layers):
+    """The shape only. A keyboard may hold codes nobody here knows, set in VIA."""
+    if not isinstance(layers, dict) or set(layers) != {0, 1}:
+        raise ValueError("Invalid layout")
+    for layer, codes in layers.items():
+        if not isinstance(codes, (tuple, list)) or len(codes) != 81:
             raise ValueError("Invalid layout")
-        for layer, codes in group.items():
-            if not isinstance(codes, (tuple, list)) or len(codes) != length:
-                raise ValueError("Invalid layout")
-            for idx, code in enumerate(codes):
-                if type(code) is not int or not 0 <= code <= 65535:
-                    raise ValueError("Invalid keycode")
-                if not known(code) and not (length == 81 and layer == 1 and DEFAULT.get(idx) == code):
-                    raise ValueError(f"Invalid keycode 0x{code:04X}")
+        for idx, code in enumerate(codes):
+            if type(code) is not int or not 0 <= code <= 65535:
+                raise ValueError("Invalid keycode")
+
+
+def check_new(layer, idx, code, own=None):
+    """A key gets an unknown code only when it had it at first (own: that layout)."""
+    if not known(code) and not (layer == 1 and DEFAULT.get(idx) == code) and not (own and own[layer][idx] == code):
+        raise ValueError(f"Invalid keycode 0x{code:04X}")
 
 
 def execute(dev, action, payload, active):
@@ -365,22 +356,10 @@ def execute(dev, action, payload, active):
         save(dev)
         return settings(dev)
     if action == "fn":
-        return mapping(dev, 1), mapping(dev, 0), knobs(dev)
-    if action == "assign_knob":
-        layer, direction, old, value, default = payload
-        if layer not in LAYERS or direction not in (0, 1) or not known(value):
-            raise ValueError("Недопустимое действие для крутилки")
-        before = knob(dev, layer)
-        if before[direction] != old:
-            raise LinkError("Назначение изменилось. Сначала обнови раскладку.")
-        if value != old:
-            command(dev, [0x15, layer, 0, direction, value >> 8, value & 255], 4)
-            if knob(dev, layer)[direction] != value:
-                raise LinkError("Запись не подтвердилась. Обнови раскладку и проверь.")
-        return mapping(dev, 1), mapping(dev, 0), knobs(dev)
+        return mapping(dev, 1), mapping(dev, 0)
     if action == "assign":
         layer, idx, old, value, default = payload
-        if not allowed(layer, idx, value, DEFAULT.get(idx) if layer == 1 else None):
+        if not allowed(layer, idx, value, default):
             raise ValueError("Эта клавиша защищена от переназначения")
         before = mapping(dev, layer)
         if before[idx] != old:
@@ -390,21 +369,18 @@ def execute(dev, action, payload, active):
             after = mapping(dev, layer)
             if after != before[:idx] + (value,) + before[idx + 1 :]:
                 raise LinkError("Запись не подтвердилась. Обнови раскладку и проверь.")
-        return mapping(dev, 1), mapping(dev, 0), knobs(dev)
+        return mapping(dev, 1), mapping(dev, 0)
     if action == "restore_keys":
-        validate_layout(payload["layers"], payload["knobs"])
-        before = (mapping(dev, 1), mapping(dev, 0), knobs(dev))
+        validate_layout(payload["layers"])
+        before = (mapping(dev, 1), mapping(dev, 0))
         if before != payload.get("expected"):
             raise LinkError("Назначение изменилось. Сначала обнови раскладку.")
         for layer in (0, 1):
             if any(payload["layers"][layer][i] != before[1-layer][i] for i in PROTECTED_BY_LAYER[layer]):
                 raise ValueError("Эта клавиша защищена от переназначения")
-        for layer, pair in payload.get("knobs", {}).items():
-            for direction, value in enumerate(pair):
-                if knob(dev, layer)[direction] != value:
-                    command(dev, [0x15, layer, 0, direction, value >> 8, value & 255], 4)
-            if knob(dev, layer) != tuple(pair):
-                raise LinkError("Крутилка восстановлена не полностью. Повтори.")
+            for idx, want in enumerate(payload["layers"][layer]):
+                if want != before[1-layer][idx]:
+                    check_new(layer, idx, want, payload.get("own"))
         for layer, codes in payload["layers"].items():
             current = mapping(dev, layer)
             for idx, (now, want) in enumerate(zip(current, codes)):
@@ -416,5 +392,5 @@ def execute(dev, action, payload, active):
                 if i not in PROTECTED_BY_LAYER[layer]
             ):
                 raise LinkError("Раскладка восстановлена не полностью. Повтори.")
-        return mapping(dev, 1), mapping(dev, 0), knobs(dev)
+        return mapping(dev, 1), mapping(dev, 0)
     raise ValueError("Неизвестная операция")

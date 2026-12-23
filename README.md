@@ -4,7 +4,7 @@
 
 [Download for Windows](https://github.com/GODIS00/RainyStudio/releases/latest) · [Website](https://rainy.godisko.fun/) · [Русский](docs/README.ru.md)
 
-**Rainy Studio 1.0.0-beta** lets you configure 18 built-in effects and key assignments on the Wobkey Rainy 75 Pro with factory firmware V0111. With **V9**, the keyboard stores up to five mixes and plays them over USB or 2.4 GHz with the app closed.
+**Rainy Studio 1.0.1-beta** lets you configure 18 built-in effects and key assignments on the Wobkey Rainy 75 Pro with factory firmware V0111. With **V9**, the keyboard stores up to five mixes and plays them over USB or 2.4 GHz with the app closed.
 
 ![Effects](docs/img/effects-en.png)
 
@@ -51,7 +51,7 @@ This repository does not contain Wobkey's firmware. It holds only our add-on, an
 
 1. Open the firmware section on the [Wobkey website](https://www.wobkey.com/pages/rainy_75_support) and download RGB Firmware for Standard/Pro. Do not run it.
 2. The setup assistant opens on the first start. Later you find it in Settings → Device. Click Choose file… and pick the downloaded file.
-3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `913041d0`.
+3. Accept the risk, click Install and keep the cable connected until the app confirms CRC `2ecb03ff`.
 
 An interrupted update can disable the keyboard. [Recovery over SWS](https://github.com/scholzri/rainy75-zmk/blob/main/docs/recovery.md) needs a hardware programmer. The receiver keeps its own firmware.
 

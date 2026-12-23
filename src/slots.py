@@ -67,7 +67,7 @@ class Slots(QDialog):
             row["name"].setText(row["name"].fontMetrics().elidedText(text, Qt.ElideRight, 180))
             row["name"].setToolTip(text)
             row["play"].setText(tr("Остановить" if state.get("chosen") else "Играть"))
-            row["play"].setEnabled(bool(state.get("filled")))
+            row["play"].setEnabled(bool(blob) or bool(state.get("chosen")))
             row["open"].setEnabled(bool(blob))
             row["store"].setEnabled(ready)
 
@@ -96,8 +96,12 @@ class Slots(QDialog):
         self.host.choose_mix(protocol.NOBODY if chosen else n)
 
     def open(self, n):
-        items = mix.unpack(self.states[n]["blob"])
+        blob = self.states[n]["blob"]
+        items = mix.unpack(blob)
         if items:
+            if blob[2] & 2 and any(item["effect"] == "breath" for item in items):
+                self.host.edit(["#" + blob[i:i+3].hex() for i in range(292, 535, 3)])
+                self.host.live_timer.stop()
             self.panel.show_items(items)
             self.accept()
 
@@ -111,7 +115,9 @@ class Slots(QDialog):
         """Everything the keyboard answered while this window is open."""
         if action not in ("slots", "choose", "keep_mix", "mix_keys"):
             return
-        if result is None:
+        if result is None or result[1] is None:
+            if action != "slots" and self.host.online:
+                self.read()
             self.note.setText(tr(error or "Нет связи. Подключи клавиатуру."))
             return
         if action == "slots":
@@ -120,7 +126,7 @@ class Slots(QDialog):
                 self.note.setText(tr(self.HINT))
             self.show_states()
             return
-        self.note.setText(tr(self.HINT))
+        self.note.setText(tr(error or self.HINT))
         if action == "mix_keys":
             busy = result[2][1]
             self.note.setText(tr("Эти клавиши заняты, их назначение не изменено") + ": Fn + " + ", ".join(map(str, busy))

@@ -135,9 +135,11 @@ def save(host):
         *([("mix", tr("Микс") + ": " + effects(stack), True, "")] if stack else []),
         ("layout", tr("Раскладка клавиш"), False, tr("Программа прочитает её из клавиатуры")),
     ], "Экспорт")
-    if dlg.exec() != QDialog.Accepted:
-        return
+    accepted = dlg.exec() == QDialog.Accepted
     name, chosen = clean(dlg.name.text()), dlg.chosen()
+    dlg.deleteLater()
+    if not accepted:
+        return
     path, _ = QFileDialog.getSaveFileName(host, tr("Экспорт"), re.sub(r'[<>:"/\\|?*]', "_", name).strip(". ") + SUFFIX, FILTER)
     if not path:
         return
@@ -185,9 +187,11 @@ def load(host, path=None):
         # Written into the keyboard's memory, so it is never taken unasked.
         rows.append(("layout", tr("Раскладка клавиш"), len(parts) == 1, tr("Перед записью программа покажет изменения")))
     dlg = Parts(host, "Что взять из файла?", name, rows, "Импорт")
-    if dlg.exec() != QDialog.Accepted:
-        return
-    take(host, clean(dlg.name.text()), {key: parts[key] for key in dlg.chosen()})
+    accepted = dlg.exec() == QDialog.Accepted
+    name, chosen = clean(dlg.name.text()), dlg.chosen()
+    dlg.deleteLater()
+    if accepted:
+        take(host, name, {key: parts[key] for key in chosen})
 
 
 def take(host, name, parts):

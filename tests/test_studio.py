@@ -787,9 +787,9 @@ class InterfaceTests(unittest.TestCase):
             w.automation.present()
             self.assertTrue(w.battery_badge.isHidden())
             self.assertNotIn("%",w.port.text())
-        snapshot = ((4,)*81,(5,)*81,{0:(170,169),1:(170,169)})
+        snapshot = ((4,)*81,(5,)*81)
         w.fn.load(snapshot)
-        changed = (snapshot[0],(6,)+snapshot[1][1:],snapshot[2])
+        changed = (snapshot[0],(6,)+snapshot[1][1:])
         w.fn.committed(changed,"assign",(0,0,5,6,5))
         w.fn.undo_layout()
         op,payload = submit.call_args.args

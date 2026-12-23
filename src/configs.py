@@ -7,6 +7,7 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 import native
+import protocol
 from languages import tr
 from profiles import KEYS, PROFILE, read_json, write_profile
 
@@ -14,19 +15,18 @@ MODEL = "Rainy75-Pro-ANSI-V0111"
 
 
 def pack(snapshot):
-    fn, base, knobs = snapshot
-    native.validate_layout({0: base, 1: fn}, knobs)
-    return {"base": list(base), "fn": list(fn), "knobs": [list(knobs[i]) for i in range(2)]}
+    fn, base = snapshot
+    native.validate_layout({0: base, 1: fn})
+    return {"base": list(base), "fn": list(fn)}
 
 
 def unpack(data):
-    if (not isinstance(data, dict) or set(data) != {"base", "fn", "knobs"}
-            or not isinstance(data["knobs"], list) or len(data["knobs"]) != 2):
+    # Older exports include unused VIA encoder data. Never forward it to the device.
+    if not isinstance(data, dict) or set(data) not in ({"base", "fn"}, {"base", "fn", "knobs"}):
         raise ValueError("Invalid layout")
     layers = {0: data["base"], 1: data["fn"]}
-    knobs = dict(enumerate(data["knobs"]))
-    native.validate_layout(layers, knobs)
-    return {"layers": layers, "knobs": knobs}
+    native.validate_layout(layers)
+    return {"layers": layers}
 
 
 def read_config(path, kind):
@@ -49,19 +49,20 @@ def write_config(path, kind, value):
     write_profile(path, {"model": MODEL, "version": 1, kind: value})
 
 
-def changes(current, target):
+def changes(current, target, own=None):
+    """What an import would change. own: the original layout, its codes are always fine."""
     lines = []
     for layer in (0, 1):
-        for kind, labels, old in (("layers", [k[0] for k in KEYS], current[1-layer]),
-                                  ("knobs", native.KNOB, current[2][layer])):
-            for i, code in enumerate(target[kind][layer]):
-                if code == old[i]:
-                    continue
-                if kind == "layers" and i in native.PROTECTED_BY_LAYER[layer]:
-                    raise ValueError(tr("Эта клавиша защищена от переназначения"))
-                mark = "⚠ " if kind == "layers" and i in native.SYSTEM[layer] else ""
-                lines.append(f"{mark}{tr(native.LAYERS[layer])} · {tr(labels[i])}    "
-                             f"{tr(native.name(old[i]))} → {tr(native.name(code))}  [0x{code:04X}]")
+        old = current[1-layer]
+        for i, code in enumerate(target["layers"][layer]):
+            if code == old[i]:
+                continue
+            if i in native.PROTECTED_BY_LAYER[layer]:
+                raise ValueError(tr("Эта клавиша защищена от переназначения"))
+            native.check_new(layer, i, code, own)
+            mark = "⚠ " if i in native.SYSTEM[layer] else ""
+            lines.append(f"{mark}{tr(native.LAYERS[layer])} · {tr(KEYS[i][0])}    "
+                         f"{tr(native.name(old[i]))} → {tr(native.name(code))}  [0x{code:04X}]")
     return lines
 
 
@@ -178,10 +179,15 @@ class Transfer:
                 write_config(path, "layout", original)
                 self.host.notify(tr("Файл сохранён"))
                 return
-            lines = changes(snapshot, target)
+            own = self.host.fn.backup
+            lines = changes(snapshot, target, own)
             if not lines:
                 self.host.notify(tr("Нет изменений"))
                 return
+            if protocol.LINK.streamer.version < 9 and any(
+                    code in native.MIXES and code != snapshot[1 - layer][i]
+                    for layer in (0, 1) for i, code in enumerate(target["layers"][layer])):
+                raise ValueError("Нужна прошивка V9. Она есть в настройках.")
             dlg = QMessageBox(self.host)
             dlg.setTextFormat(Qt.PlainText)
             dlg.setWindowTitle(tr("Импорт"))
@@ -194,11 +200,13 @@ class Transfer:
             dlg.setDefaultButton(cancel)
             dlg.setEscapeButton(cancel)
             dlg.exec()
-            if dlg.clickedButton() is not ok or self.host.updating:
+            agreed = dlg.clickedButton() is ok
+            dlg.deleteLater()
+            if not agreed or self.host.updating:
                 return
             backup = PROFILE.parent / "backups" / datetime.now().strftime("layout-%Y%m%d-%H%M%S-%f.json")
             write_config(backup, "layout", original)
-            target["expected"] = snapshot
+            target["expected"], target["own"] = snapshot, own
             self.writing = True
             self.host.native("restore_keys", target)
         except (OSError, ValueError) as exc:

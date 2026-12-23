@@ -59,7 +59,7 @@ class Flash(QThread):
     def run(self):
         try:
             update.update(self.target, self.progress.emit, self.current)
-            journal.LOG.info("Firmware installed: %s", self.target)
+            journal.LOG.info("Firmware installed: %s, CRC %s", self.target, update.image(self.target)[-4:][::-1].hex())
         except Exception as exc:
             journal.LOG.exception("Firmware update failed: %s", self.target)
             self.error = str(exc) or type(exc).__name__
@@ -317,7 +317,7 @@ class Preferences(QWidget):
         button(line, "Экспорт", lambda: looks.save(host))
         label("Раскраска, микс и раскладка в одном файле. Файл .rainy можно перетащить в окно программы.")
         separator()
-        for key, name in (("layout", "Основной слой, Fn и крутилка"), ("shortcuts", "Горячие клавиши")):
+        for key, name in (("layout", "Основной слой и Fn"), ("shortcuts", "Горячие клавиши")):
             line = setting(name)
             button(line, "Импорт", lambda checked=False, k=key: host.transfer.start(k, True))
             button(line, "Экспорт", lambda checked=False, k=key: host.transfer.start(k, False))
@@ -347,7 +347,7 @@ class Preferences(QWidget):
         box.addWidget(self.risk)
         line = row()
         self.buttons = []
-        for key, name in (("v9", "Rainy Studio V9"), ("stock", "Заводская V0111")):
+        for key, name in (("v9", "Rainy Studio V9.2"), ("stock", "Заводская V0111")):
             b = button(line, name, lambda checked=False, k=key: self.prepare(k))
             b.setEnabled(False)
             self.risk.toggled.connect(b.setEnabled)
@@ -476,7 +476,9 @@ class Preferences(QWidget):
         dlg.setDefaultButton(cancel)
         dlg.setEscapeButton(cancel)
         dlg.exec()
-        return dlg.clickedButton() is ok
+        agreed = dlg.clickedButton() is ok
+        dlg.deleteLater()
+        return agreed
 
     def language_change(self):
         index = self.language.currentIndex()
@@ -523,7 +525,7 @@ class Preferences(QWidget):
         if current == images[target]:
             self.say(tr("Уже установлено") + " · CRC " + current[::-1].hex())
             return
-        name = {"v9":"Rainy Studio V9","stock":tr("Заводская V0111")}[target]
+        name = {"v9":"Rainy Studio V9.2","stock":tr("Заводская V0111")}[target]
         if not self.ask("Установить", name + "\nCRC " + current[::-1].hex() + " → " +
                         images[target][::-1].hex() + "\n" + tr("Не отключай USB. Дождись проверки CRC.")):
             return
@@ -559,6 +561,7 @@ class Preferences(QWidget):
     def complete(self):
         host = self.host
         host.connection.paused = False
+        host.stored = None
         host.updating = False
         host.lock_controls(False)
         if host.tray.isSystemTrayAvailable():

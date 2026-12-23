@@ -120,9 +120,16 @@ typedef struct { u32 magic, crc; u16 length; u8 mode, format; u8 off[4]; } Heade
 enum { NEXT = SLOTS + 1, TOGGLE };      /* wishes after the slots */
 
 /* What was chosen, in a sector of its own: records are appended, so choosing a
- * mix costs 8 bytes and the sector is erased once in 512 changes. */
+ * mix costs 8 bytes and the sector is erased once in 512 changes.
+ *
+ * The power may go in the middle of a write or an erase. What is left then looks like
+ * somebody else's data, so each side vouches for the other: a record with the slot
+ * CLAIM names the slots that are ours (a bit each, in mode), and off[2] = 0 in the
+ * header of a mix says that the config sector is. */
 typedef struct { u8 tag, slot, mode, idle; u32 check; } Record;
 #define TAG 0xa5
+#define CLAIM 0xe0
+#define TORN 4                          /* first records that may be torn in a new sector */
 #define RECORDS (4096 / sizeof(Record))
 extern const u32 mix_sum;               /* checksum of this build, see rainy.S */
 
@@ -144,6 +151,7 @@ static struct {
     u8 mark, dark;                          /* digit to light up + 1; the light is out */
     u16 next;                               /* free record */
     u32 changed, marked, quiet, looked, written;
+    u8 claims, tries;                       /* slots that are ours; failed writes of a choice */
     u16 seen[3];            /* a second's calls, ms in them, longest in us */
     u8 press[16], queue[16], matrix[16];
     float dt;
@@ -1045,13 +1053,21 @@ static void work(u32 now) {
 }
 
 /* ---- storage ------------------------------------------------------------------ */
-static __attribute__((noinline)) u32 crc32(const u8 *d, u32 n) {
-    u32 c = ~0u;
+static __attribute__((noinline)) u32 crc32_more(u32 c, const u8 *d, u32 n) {
     while (n--) {
         c ^= *d++;
         for (int k = 0; k < 8; k++) c = c >> 1 ^ (c & 1 ? 0xedb88320u : 0);
     }
-    return ~c;
+    return c;
+}
+static u32 crc32(const u8 *d, u32 n) { return ~crc32_more(~0u, d, n); }
+
+static int clear_byte(u32 addr) {       /* flash bits can go to 0 without an erase */
+    u8 zero[4] = {0, 0, 0, 0};
+    flash_write(addr, 1, zero);
+    zero[0] = 0xff;
+    flash_read(addr, 1, zero);
+    return zero[0] == 0;
 }
 
 /* The app limits parameters, but a mix is never trusted blindly. */
@@ -1078,7 +1094,7 @@ static int filled(u32 n, Header *h) {
     memset(h, 0, sizeof *h);
     if (n >= SLOTS) return 0;
     flash_read(SLOT(n), sizeof *h, h);
-    return h->magic == MAGIC && h->format == 1 && h->length <= BLOB;
+    return h->magic == MAGIC && h->format == 1 && h->length >= 52 && h->length <= BLOB;
 }
 
 static int load(u32 n) {
@@ -1099,11 +1115,46 @@ static int load(u32 n) {
     return 1;
 }
 
+/* The stored mix as it was written? Only what passed valid() ever gets there. */
+static int intact(u32 n, Header *h) {
+    if (!filled(n, h)) return 0;
+    u32 c = ~0u;
+    u8 part[32];
+    for (u32 at = 0; at < h->length; at += sizeof part) {
+        u32 size = h->length - at < sizeof part ? h->length - at : sizeof part;
+        flash_read(SLOT(n) + PAGE + at, size, part);
+        c = crc32_more(c, part, size);
+    }
+    return ~c == h->crc;
+}
+
+static int blank(u32 sector) {
+    u32 part[8];
+    for (u32 at = 0; at < 4096; at += sizeof part) {
+        memset(part, 0, sizeof part);
+        flash_read(sector + at, sizeof part, part);
+        for (u32 i = 0; i < 8; i++) if (part[i] != ~0u) return 0;
+    }
+    return 1;
+}
+
 static u32 seal(const Record *r) { return crc32((const u8 *)r, 4) ^ MAGIC; }
+
+/* A stored mix that vouches for the config sector. set: make one do so. */
+static int vouched(int set) {
+    Header h;
+    int free = -1;
+    for (u32 n = 0; n < SLOTS; n++) {
+        if (!filled(n, &h)) continue;
+        if (!h.off[2]) return 1;
+        free = n;
+    }
+    return set && free >= 0 && clear_byte(SLOT(free) + __builtin_offsetof(Header, off) + 2);
+}
 
 /* The last sound record wins. Returns 0 when there is none. */
 static int recall(Record *best) {
-    int found = 0;
+    int found = 0, torn = 1;
     M.sound = 1;
     M.next = 0;
     for (u32 at = 0; at < RECORDS; at++) {
@@ -1113,45 +1164,68 @@ static int recall(Record *best) {
             flash_read(CONFIG + at * sizeof(Record), PAGE, M.upload);
         }
         if (*(u32 *)r == ~0u && r->check == ~0u) continue;
-        if (r->tag != TAG) M.sound = 0;     /* somebody else's: never touched */
+        /* A torn write has only cleared bits, and the records leave no gaps. */
+        if ((r->tag & TAG) != TAG || at != M.next || at >= TORN) torn = 0;
         M.next = at + 1;
-        if (r->tag == TAG && r->check == seal(r)) {
-            memcpy(best, r, sizeof *r);
-            found = 1;
-        }
+        if (r->tag != TAG || r->check != seal(r)) continue;
+        if (r->slot == CLAIM) M.claims |= r->mode;
+        else if (r->idle <= 60 && (r->slot < SLOTS || r->slot == OFF)) memcpy(best, r, sizeof *r);
+        else continue;
+        found |= r->slot == CLAIM ? 1 : 2;
     }
-    return found && M.sound;
+    if (!found && M.next && !torn) {
+        /* Not one sound record: an erase that was cut short, or somebody else's data. */
+        if (vouched(0)) M.next = RECORDS;
+        else M.sound = 0;                   /* never touched */
+    }
+    return found & 2;
 }
 
-static void remember(void) {
+static int append(Record r);
+
+static int wipe(void) {
+    vouched(1);
+    M.written = 0;
+    flash_erase(CONFIG);
+    /* Do not append over an incompletely erased page: next time once more. */
+    if (!blank(CONFIG)) return 0;
+    M.next = 0;
+    return !M.claims || append((Record){TAG, CLAIM, M.claims, 0, 0});
+}
+
+static int append(Record r) {
+    Record check = {0};
+    if (!M.sound || (M.next >= RECORDS && !wipe())) return 0;
+    r.check = seal(&r);
+    u32 addr = CONFIG + M.next++ * sizeof r;
+    flash_write(addr, sizeof r, &r);
+    flash_read(addr, sizeof check, &check);
+    return *(u32 *)&r == *(u32 *)&check && r.check == check.check;
+}
+
+static int remember(void) {
     Record r = {TAG, M.slot, M.mode, M.idle, 0};
     M.dirty = 0;
-    if (!M.sound || *(u32 *)&r == M.written) return;
-    if (M.next >= RECORDS) {
-        flash_erase(CONFIG);
-        M.next = 0;
-    }
-    r.check = seal(&r);
-    flash_write(CONFIG + M.next++ * sizeof r, sizeof r, &r);
+    if (!M.sound) return 0;
+    if (*(u32 *)&r == M.written) return 1;
+    if (!append(r)) return 0;
     M.written = *(u32 *)&r;
+    return 1;
 }
 
 static void save(void) {
     u32 at_slot = SLOT(M.slot);
-    Header h, was = {0};
+    u8 bit = 1 << M.slot;
+    Header h, was;
     M.error = 2;
     M.saved = M.proved = 0;
-    /* Only a blank sector or our own one is ever erased. */
-    flash_read(at_slot, sizeof was, &was);
     M.received = 0;
-    if (was.magic == ~0u) {
-        /* A free header alone says nothing about the remaining 4080 bytes. */
-        for (u32 at = 0; at < 4096; at += PAGE) {
-            memset(M.upload, 0, PAGE);
-            flash_read(at_slot + at, PAGE, M.upload);
-            for (u32 j = 0; j < PAGE; j++) if (M.upload[j] != 0xff) return;
-        }
-    } else if (was.magic != MAGIC || was.format != 1 || was.length > BLOB || was.length < 52) return;
+    /* Only a blank sector or our own one is ever erased. */
+    if (!filled(M.slot, &was) && !(M.claims & bit) && !blank(at_slot)) return;
+    if (!(M.claims & bit)) {
+        M.claims |= bit;
+        if (!append((Record){TAG, CLAIM, M.claims, 0, 0})) M.claims &= ~bit;
+    }
     h.magic = MAGIC;
     h.crc = M.crc;
     h.length = M.length;
@@ -1159,8 +1233,7 @@ static void save(void) {
     h.format = 1;
     h.off[0] = h.off[1] = h.off[2] = h.off[3] = 0xff;
     flash_erase(at_slot);
-    /* Claim the sector before writing data. The trial flag stays unset until
-     * playback succeeds, so an interrupted save can be retried after reboot. */
+    /* The trial flag stays unset until playback succeeds. */
     flash_write(at_slot, sizeof h, &h);
     memset(&was, 0, sizeof was);
     flash_read(at_slot, sizeof was, &was);
@@ -1169,20 +1242,9 @@ static void save(void) {
         u32 n = M.length - at;
         flash_write(at_slot + PAGE + at, n > PAGE ? PAGE : n, (u8 *)&M.mix + at);
     }
-    memset(M.upload, 0, M.length);
-    flash_read(at_slot + PAGE, M.length, M.upload);
-    if (crc32(M.upload, M.length) != h.crc) return;
+    if (!intact(M.slot, &was)) return;
     M.error = 0;
     M.saved = 1;
-}
-
-static int clear_flag(u32 n) {         /* flash bits can go to 0 without an erase */
-    u8 zero[4] = {0, 0, 0, 0};
-    u32 addr = SLOT(M.slot) + __builtin_offsetof(Header, off) + n;
-    flash_write(addr, 1, zero);
-    zero[0] = 0xff;
-    flash_read(addr, 1, zero);
-    return zero[0] == 0;
 }
 
 /* The program is gone or shows something else. The stored mix comes back. */
@@ -1190,6 +1252,7 @@ static void end_live(void) {
     u8 was = M.enabled, error = M.error;
     M.keep = M.run && M.shown;
     M.live = M.run = S->live = 0;
+    M.slice = SLICE_TICKS;
     M.error = 0;
     load(M.slot);
     M.enabled = was && M.saved;     /* also one that has not proved itself yet */
@@ -1232,7 +1295,7 @@ static int choose(u32 n) {
         if (!M.live) M.run = 0;
         return 1;
     }
-    if (!filled(n, &h)) return 0;
+    if (!intact(n, &h)) return 0;           /* and everything stays as it is */
     M.slot = M.prior = n;
     M.mode = SETTINGS[1];
     M.error = 0;
@@ -1241,6 +1304,8 @@ static int choose(u32 n) {
     if (!load(n)) {
         M.slot = OFF;
         M.enabled = 0;
+        restart();
+        return 0;
     }
     restart();
     return 1;
@@ -1255,16 +1320,17 @@ static void obey(u32 wish, u32 now) {
     if (wish == TOGGLE) n = own ? OFF : M.prior;
     else if (wish == NEXT) {
         n = M.slot == OFF ? SLOTS - 1 : M.slot;
-        for (int i = 0; i < SLOTS; i++) if (filled(n = (n + 1) % SLOTS, &h)) break;
+        for (int i = 0; i < SLOTS; i++) if (intact(n = (n + 1) % SLOTS, &h)) break;
     } else if (own && n == M.slot) n = OFF;         /* the same key again: stock effects */
-    if (n != OFF && !filled(n, &h)) return;
+    if (n != OFF && !intact(n, &h)) return;
     if (M.live || S->active) {
         M.taken = 1;
         S->active = S->fresh = 0;           /* also a frame that came this very moment */
         if (M.live) end_live();
     }
-    choose(n);
+    if (!choose(n)) return;
     M.dirty = 1;
+    M.tries = 0;
     M.changed = M.marked = now;
     M.mark = n == OFF ? 0 : n + 1;
 }
@@ -1332,7 +1398,7 @@ static int turn(u32 now) {
     }
     work(now);
     if (!M.live && !M.proved && M.saved && M.shown && now - M.trial > PROOF) {
-        if (clear_flag(1)) M.proved = 1;
+        if (clear_byte(SLOT(M.slot) + __builtin_offsetof(Header, off) + 1)) M.proved = 1;
         else { M.error = 2; M.saved = 0; }
     }
     return S->mixon = M.shown;
@@ -1355,7 +1421,15 @@ int mix_dispatch(void) {
         obey(wish, now);
     }
     /* A key pressed over and over writes once, when the choice has settled. */
-    if (M.dirty && now - M.changed > 3 * SECOND) remember();
+    if (M.dirty && now - M.changed > 3 * SECOND) {
+        if (remember()) {
+            if (M.tries) M.error = 0;
+        } else {
+            M.error = 2;
+            M.dirty = M.sound && ++M.tries < 3;     /* once more a little later */
+            M.changed = now;
+        }
+    }
     int dark = M.idle && M.quiet >= M.idle * 60u && !(S->active && S->hold) && SETTINGS[1] && SETTINGS[2];
     if (M.dark && !dark) restart();
     M.dark = dark;
@@ -1406,6 +1480,7 @@ int mix_packet(u8 *p) {
         p[27] = M.slot;
         p[28] = M.idle;
         p[29] = M.taken | M.dark << 1 | M.sound << 2;
+        p[30] = 2;                              /* V9.2; the ones before leave 0 */
     } else if (op < 60) {
         if (op == 32 && token != M.token) {
             M.token = token;
@@ -1427,12 +1502,12 @@ int mix_packet(u8 *p) {
             M.taken = 0;
             M.slot = M.prior = p[18];
             save();
-            if (M.saved) remember();
         }
+        if (M.saved && !remember()) return 0xed;
     } else if (op == 61) {
         choose(OFF);
         M.taken = 0;
-        remember();
+        if (!remember()) return 0xed;
     } else if (op == 62) {
         /* Live mix. Byte 18: seconds it plays on without a word from the
          * program, 19: brightness in %, 20: length of a turn in 20 us, 0 = as
@@ -1474,7 +1549,7 @@ int mix_packet(u8 *p) {
     } else if (op == 65) {                  /* play slot [12], 255 = none */
         if (!choose(p[12])) return 0xee;
         M.taken = 0;
-        remember();
+        if (!remember()) return 0xed;
     } else if (op == 66) {                  /* 20 bytes of slot [12], block [13] */
         Header h;
         u32 n = p[12], at = p[13] * 20;
@@ -1483,9 +1558,13 @@ int mix_packet(u8 *p) {
         flash_read(SLOT(n) + PAGE + at, h.length - at < 20 ? h.length - at : 20, p + 12);
     } else if (op == 67) {                  /* minutes without typing until the light goes out */
         if (p[12] > 60) return 0xee;
+        u8 previous = M.idle;
         M.idle = p[12];
+        if (!remember()) {
+            M.idle = previous;
+            return 0xed;
+        }
         M.quiet = 0;
-        remember();
     } else {
         return 0xee;
     }

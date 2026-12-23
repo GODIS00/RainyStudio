@@ -43,6 +43,16 @@ class _ClickOnly(QObject):
 
     fields = []
 
+    def moved(self, old, new):
+        """Looks at the events of the whole program only while a field has the caret:
+        each of them costs a call into Python."""
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        app.removeEventFilter(self)
+        if new in self.fields:
+            app.installEventFilter(self)
+
     def eventFilter(self, obj, event):
         from PySide6.QtCore import QEvent
         from PySide6.QtWidgets import QApplication
@@ -72,7 +82,7 @@ def click_only(edit):
 
     if _click_only is None:
         _click_only = _ClickOnly()
-        QApplication.instance().installEventFilter(_click_only)
+        QApplication.instance().focusChanged.connect(_click_only.moved)
     edit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
     _ClickOnly.fields.append(edit)
 
@@ -1101,6 +1111,7 @@ class Effects(QWidget):
                     p.fillRect(x, 0, round((i+1)*16/len(stops))-x, 16, QColor(c))
             menu.addAction(QIcon(pix), tr(name), lambda s=stops: self.set_stops(list(s)))
         menu.exec(QCursor.pos())
+        menu.deleteLater()
 
     def stop(self):
         was = self.streaming
@@ -1173,7 +1184,7 @@ def hid_from_event(event):
 
 
 class KeysPage(QWidget):
-    """Remap any key, and the knob, on the base layer or the Fn layer. The
+    """Remap any key on the base layer or the Fn layer. The
     first successful read stores a backup so everything can be put back."""
 
     def __init__(self, host):
@@ -1182,10 +1193,9 @@ class KeysPage(QWidget):
         from widgets import FlowLayout
 
         self.host = host
-        self.target = ("key", 16)
+        self.target = 16
         self.layer = 0
         self.codes = None  # {layer: tuple of 81 codes}
-        self.knobs = None  # {layer: (left, right)}
         self.backup_path = PROFILE.with_name("keymap-backup.json")
         self.backup = self.read_backup()
         self.capturing = False
@@ -1229,14 +1239,6 @@ class KeysPage(QWidget):
         self.default_button = btn("По умолчанию", self.to_default)
         selection.addWidget(self.default_button)
         selection.addStretch()
-        selection.addWidget(text("КРУТИЛКА", "section"))
-        self.knob_buttons = []
-        for direction in (0, 1):
-            b = btn("", lambda d=direction: self.pick_knob(d))
-            b.setObjectName("segment")
-            b.setCheckable(True)
-            self.knob_buttons.append(b)
-            selection.addWidget(b)
         self.hint = text("Бирюзовые клавиши системные. Изменение требует подтверждения. Fn защищена.")
         self.hint.setWordWrap(True)
         selection.addWidget(self.hint)
@@ -1288,9 +1290,7 @@ class KeysPage(QWidget):
             from native import validate_layout
             data = read_json(self.backup_path, 65536)
             backup = {i: tuple(data[str(i)]) for i in (0, 1)}
-            encoders = {i: tuple(data["knobs"][str(i)]) for i in (0, 1)} if data.get("knobs") else {}
-            validate_layout(backup, encoders or {0: (0, 0), 1: (0, 0)})
-            backup["knobs"] = encoders
+            validate_layout(backup)
             return backup
         except FileNotFoundError:
             return None
@@ -1303,8 +1303,7 @@ class KeysPage(QWidget):
         if self.backup_error:
             self.host.notify(f"{self.backup_path.name} · {self.backup_error}")
             return
-        data = {str(k): list(v) for k, v in self.backup.items() if k != "knobs"}
-        data["knobs"] = {str(k): list(v) for k, v in self.backup.get("knobs", {}).items()}
+        data = {str(k): list(v) for k, v in self.backup.items()}
         try:
             write_profile(self.backup_path, data)
         except OSError as exc:
@@ -1317,25 +1316,14 @@ class KeysPage(QWidget):
             return DEFAULT.get(idx, self.codes[0][idx] if self.codes else 0)
         return self.codes[0][idx] if self.codes else 0
 
-    def knob_default(self, layer, direction):
-        saved = (self.backup or {}).get("knobs", {}).get(layer)
-        return saved[direction] if saved else (0xAA, 0xA9)[direction]
-
     def load(self, result):
-        fn, base, knobs = result
+        fn, base = result
         self.codes = {0: tuple(base), 1: tuple(fn)}
-        self.knobs = {int(k): tuple(v) for k, v in knobs.items()}
         if self.backup is None:
             # First read on this PC: keep the keyboard's current layout as "default".
             self.backup = dict(self.codes)
-            self.backup["knobs"] = dict(self.knobs)
-            self.save_backup()
-        elif not self.backup.get("knobs"):
-            self.backup["knobs"] = dict(self.knobs)
             self.save_backup()
         self.busy(False)
-        for b in self.knob_buttons:
-            b.setEnabled(True)
         self.redraw()
         self.retarget()
 
@@ -1345,12 +1333,9 @@ class KeysPage(QWidget):
             return
         self.busy(True)
         self.title.setText(tr(reason))
-        for b in self.knob_buttons:
-            b.setText("—")
-            b.setEnabled(False)
 
     def snapshot(self):
-        return (self.codes[1], self.codes[0], dict(self.knobs)) if self.codes and self.knobs else None
+        return (self.codes[1], self.codes[0]) if self.codes else None
 
     def undo_layout(self):
         from configs import pack, unpack
@@ -1361,7 +1346,7 @@ class KeysPage(QWidget):
             self.host.notify("Назначение изменилось. Сначала обнови раскладку.")
             return
         payload = unpack(pack(before))
-        payload["expected"] = after
+        payload["expected"], payload["own"] = after, payload["layers"]
         self.undo_pending = True
         self.host.native("restore_keys", payload)
 
@@ -1372,11 +1357,10 @@ class KeysPage(QWidget):
             old = payload["expected"]
         else:
             layer, index, previous, *_ = payload
-            fn, base, knobs = result
+            fn, base = result
             layers = [list(base), list(fn)]
-            encoders = {key: list(pair) for key, pair in knobs.items()}
-            (layers if action == "assign" else encoders)[layer][index] = previous
-            old = (tuple(layers[1]), tuple(layers[0]), {k:tuple(v) for k,v in encoders.items()})
+            layers[layer][index] = previous
+            old = (tuple(layers[1]), tuple(layers[0]))
         if self.undo_pending:
             self.undo_pending = False
             if self.undo_stack and result == self.undo_stack[-1][0]:
@@ -1408,7 +1392,7 @@ class KeysPage(QWidget):
             self.retarget()
 
     def redraw(self):
-        from native import PROTECTED_BY_LAYER, name, short
+        from native import PROTECTED_BY_LAYER, short
 
         if not self.codes:
             return
@@ -1432,35 +1416,18 @@ class KeysPage(QWidget):
         self.board.set_legends(legends)
         self.board.colors = colors
         self.board.update()
-        if self.knobs:
-            for direction, b in enumerate(self.knob_buttons):
-                side = ("←  Влево", "Вправо  →")[direction]
-                action = tr(name(self.knobs[self.layer][direction]))
-                b.setToolTip(action)
-                side, metrics = f"{tr(side)}  ·  ", b.fontMetrics()
-                room = min(122, 186 - metrics.horizontalAdvance(side))
-                b.setText(side + metrics.elidedText(action, Qt.ElideRight, room))
 
     def retarget(self):
-        kind, value = self.target
-        if kind == "key":
-            self.pick(value)
-        else:
-            self.pick_knob(value)
+        self.pick(self.target)
 
     def current(self):
-        kind, value = self.target
-        if kind == "key":
-            return self.codes[self.layer][value] if self.codes else None
-        return self.knobs[self.layer][value] if self.knobs else None
+        return self.codes[self.layer][self.target] if self.codes else None
 
     def pick(self, i):
         from native import PROTECTED_BY_LAYER, name
 
-        self.target = ("key", i)
+        self.target = i
         self.board.select([i])
-        for b in self.knob_buttons:
-            b.setChecked(False)
         if not self.codes:
             return
         code = self.codes[self.layer][i]
@@ -1471,19 +1438,6 @@ class KeysPage(QWidget):
         state = "   ·   " + tr("защищена") if locked else "   ·   " + tr("системная") if i in SYSTEM[self.layer] else ""
         self.title.setText(f"{where}{KEYS[i][0]}   →   {tr(name(code))}{state}")
         self.lock(locked)
-
-    def pick_knob(self, direction):
-        from native import KNOB, name
-
-        self.target = ("knob", direction)
-        self.board.select([])
-        for d, b in enumerate(self.knob_buttons):
-            b.setChecked(d == direction)
-        if not self.knobs:
-            return
-        where = "Fn + " if self.layer else ""
-        self.title.setText(f"{where}{tr(KNOB[direction])}   →   {tr(name(self.knobs[self.layer][direction]))}")
-        self.lock(False)
 
     def lock(self, locked):
         for b in (self.capture_button, self.default_button):
@@ -1553,29 +1507,12 @@ class KeysPage(QWidget):
 
     # -- actions ---------------------------------------------------------------
     def assign(self, value):
-        from native import MIXES, allowed, known
+        from native import MIXES, allowed
 
         mods = self.mods()
         if mods and 0x04 <= value <= 0xE7:
             value = (mods << 8) | value
-        kind, target = self.target
-        if kind == "knob":
-            if not self.knobs:
-                return
-            old = self.knobs[self.layer][target]
-            default = self.knob_default(self.layer, target)
-            if value in MIXES:  # the knob goes its own way in the firmware
-                self.host.notify("Это действие нельзя назначить")
-                return
-            if value == old:
-                self.mark_current()
-                return
-            if not (known(value) or value == default):
-                self.host.notify("Это действие нельзя назначить")
-                return
-            self.busy(True)
-            self.host.native("assign_knob", (self.layer, target, old, value, default))
-            return
+        target = self.target
         if not self.codes:
             return
         old = self.codes[self.layer][target]
@@ -1610,12 +1547,10 @@ class KeysPage(QWidget):
         return answer == QMessageBox.StandardButton.Yes
 
     def to_default(self):
-        kind, target = self.target
+        target = self.target
         for b in self.mod_buttons.values():
             b.setChecked(False)
-        if kind == "knob":
-            self.assign(self.knob_default(self.layer, target))
-        elif self.codes:
+        if self.codes:
             self.assign(self.default(self.layer, target))
 
     def restore_all(self):
@@ -1625,7 +1560,7 @@ class KeysPage(QWidget):
             return
         if (
             QMessageBox.question(
-                self, tr("Раскладка"), tr("Вернуть все клавиши и крутилку обоих слоёв к сохранённой раскладке?"), QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+                self, tr("Раскладка"), tr("Вернуть все клавиши обоих слоёв к сохранённой раскладке?"), QMessageBox.Yes | QMessageBox.No, QMessageBox.No
             )
             != QMessageBox.StandardButton.Yes
         ):
@@ -1633,7 +1568,7 @@ class KeysPage(QWidget):
         self.busy(True)
         self.host.native(
             "restore_keys",
-            {"layers": {0: self.backup[0], 1: self.backup[1]}, "knobs": dict(self.backup.get("knobs", {})), "expected": (self.codes[1], self.codes[0], self.knobs)},
+            {"layers": dict(self.backup), "expected": self.snapshot(), "own": self.backup},
         )
 
     def toggle_capture(self):

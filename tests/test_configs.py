@@ -11,7 +11,7 @@ from firmware import update
 
 class ConfigTests(unittest.TestCase):
     def setUp(self):
-        self.snap = ((4,) * 81, (5,) * 81, {0: (170,169), 1: (170,169)})
+        self.snap = ((4,) * 81, (5,) * 81)
         self.target = configs.unpack(configs.pack(self.snap))
         self.target["expected"] = self.snap
 
@@ -22,10 +22,16 @@ class ConfigTests(unittest.TestCase):
             data = configs.unpack(configs.read_config(p,"layout"))
             self.assertEqual(configs.changes(self.snap,data), [])
             data["layers"][1][36] = 6
-            data["knobs"][0][1] = 4
-            self.assertEqual(len(configs.changes(self.snap,data)),2)
+            self.assertEqual(len(configs.changes(self.snap,data)),1)
             with self.assertRaises(ValueError):
                 configs.read_config(p,"shortcuts")
+
+    def test_legacy_layout(self):
+        layout = configs.pack(self.snap)
+        self.assertEqual(set(layout), {"base", "fn"})
+        legacy = dict(layout, knobs=[[170, 169], [170, 169]])
+        self.assertEqual(configs.unpack(legacy), configs.unpack(layout))
+        self.assertEqual(set(configs.unpack(legacy)), {"layers"})
 
     def test_reject(self):
         with tempfile.TemporaryDirectory() as td:
@@ -49,9 +55,7 @@ class ConfigTests(unittest.TestCase):
                 configs.shortcuts([row,bad]+[empty]*6,keys)
 
     def test_no_partial_write(self):
-        with patch.object(native,"mapping",side_effect=lambda d,i:self.snap[1-i]), patch.object(
-            native,"knobs",return_value=self.snap[2]), patch.object(native,"command") as send, patch.object(native,"write_key") as write:
-            self.target["knobs"][1][1] = 4
+        with patch.object(native,"mapping",side_effect=lambda d,i:self.snap[1-i]), patch.object(native,"command") as send, patch.object(native,"write_key") as write:
             for index, value in [(80,True),(80,65536),(76,6)]:
                 self.target["layers"][1][index] = value
                 with self.assertRaises(ValueError):
