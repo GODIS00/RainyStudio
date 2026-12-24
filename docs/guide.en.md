@@ -1,16 +1,18 @@
-# Rainy Studio 1.1.0-beta user guide
+# Rainy Studio 1.2.0-beta user guide
 
 [Effects](#effects) · [Layer studio](#layer-studio) · [Colors](#colors) · [Keys](#keys) · [Macros](#macros) · [Shortcuts](#shortcuts) · [Settings](#settings) · [Battery](#battery) · [Appearance](#appearance) · [Reconnecting](#reconnecting) · [Русский](guide.md)
 
 ## Effects
 
-With factory firmware V0111, you can use the 18 built-in effects, remap keys, record macros and change the app theme. Per-key colors, Layer studio and the battery indicator require Rainy Studio firmware. This release includes [V9.2](../README.md#firmware).
+**Rainy Studio 1.2.0-beta is rewritten in Rust.** Quit the old edition from the tray before upgrading. The installer updates it in place. For portable use, extract the ZIP into a new folder. Check profiles, mixes, macros and shortcuts on first launch. Your old settings files stay in place. Updating the app leaves keyboard firmware unchanged.
+
+Factory V0111 supports 18 built-in effects, key remapping, macros and themes. Per-key colors and Layer studio need V8 or later. This release includes the [V10 patch](../README.md#firmware).
 
 ![Aurora in the Effects tab with its palette, speed and wave controls](img/effects-en.png)
 
-**Built-in effects** run on the keyboard. Changing the effect, brightness or speed takes effect immediately. Rainy Studio reads the LED buffer and smooths the transitions between frames in the preview.
+**Built-in effects** run on the keyboard. Changes to effect, brightness and speed apply immediately. On factory V0111, check the result on the keyboard itself.
 
-**PC effects** include 35 animations that can respond to keystrokes, music or system load. Try **Find effect** to search by name. Each of these four effects has an adjustable palette and speed.
+**PC effects** include 48 animations on V10. On V8 and V9, 35 are available and the other 13 are dimmed. Try **Gravity**, start it on the keyboard and press a key to draw the lights toward it. **Light show** reacts to PC audio. If it stays dark, check the reason beside **No sound**. You can also search by name and try these effects.
 
 | Group | Effects to try |
 |---|---|
@@ -23,7 +25,6 @@ Check the preview, then click **Start on keyboard**. **Stop** returns to the bui
 ### How playback works
 
 - **V8 and later** render up to 30 frames per second on the keyboard over USB or 2.4 GHz. The app sends effect settings and live levels for music and system effects. Playback does not write to flash memory. The PC generates its own preview, so random sparks can appear on different keys.
-- **V7 and earlier** receive individual frames from the app. The 2.4 GHz receiver typically delivers 3–4 frames per second, slower than USB. The preview shows the last confirmed target frame at the selected brightness. V5 blends colors between frames, so the keys may briefly show a different shade.
 
 ## Layer studio
 
@@ -45,13 +46,13 @@ If a PC effect is already running, edits appear on the keyboard immediately. Oth
 
 ### Play a mix without the app
 
-With V7 or later, click **Save to keyboard** to store a mix on the keyboard. It plays over USB or 2.4 GHz with Rainy Studio closed and resumes after a power cycle.
+With V8 or later, click **Save to keyboard** to store a mix on the keyboard. It plays over USB or 2.4 GHz with Rainy Studio closed and resumes after a power cycle.
 
 **Keep the keyboard powered on for at least five seconds after saving.** The firmware checks the mix during playback. If you interrupt this check, the mix will not start the next time you turn on the keyboard. Save it again.
 
 - Equalizer, bass, volume and system load layers need PC data. Rainy Studio warns you and saves the remaining layers.
 - **Breathing colors** captures your per-key colors at the time you save.
-- On V9, **Save to keyboard** opens five memory slots. You can activate, replace or reopen any stored mix in Layer studio. Reopening **Breathing colors** also restores all 81 saved colors to the editor.
+- On V9 or later, **Save to keyboard** opens five memory slots. You can activate, replace or reopen any stored mix in Layer studio. Reopening **Breathing colors** also restores all 81 saved colors to the editor.
 - **Assign Fn + 1…5** maps the number keys to the five slots and preserves existing assignments. The selected number lights up for one second. Press the same shortcut again to return to the built-in effect. You can also assign **Next mix** and **Mix on / off** under **Keys → Mixes**.
 - Pressing a mix key stops PC playback and clears the active per-key colors. Starting a PC effect over a saved mix temporarily hides the mix. It returns a few seconds after you exit the app.
 - A mix follows the built-in effect that was active when you saved it or selected it with a key. Changing effects on the keyboard hides the mix until you switch back. Choosing another built-in effect in the app or clicking **Built-in effects** turns the mix off.
@@ -60,16 +61,18 @@ With V7 or later, click **Save to keyboard** to store a mix on the keyboard. It 
 
 The connection indicator at the top shows the active mode. Press Fn+Tab until F4 lights up for the 2.4 GHz receiver or Esc for USB. On first use, Rainy Studio adds your previous draft to the library as **My profile**. Click **Apply** or press Ctrl+Enter to send the entire layout.
 
-![Colors tab with the Sunset profile and the color picker on the right](img/colors-en.png)
+![Per-key colors and the color picker](img/colors-en.png)
 
 - **Brush** paints keys. **Eraser** turns them off. Right-click a key to sample its color. Enter a HEX value, click **RGB** or use the color picker.
 - **Select** lets you drag a rectangle. Hold Ctrl to add or remove individual keys. Quick selections include WASD, arrows, F1–F12 and digits. Click **Fill selection** for a solid color. Esc clears the selection. Delete turns off the selected keys.
 - **Gradient** uses the two swatches at the top of the color panel. Set each color, then drag across the keyboard in the direction you want. If you have a selection, only those keys change.
 - Ctrl+Z and Ctrl+Y undo and redo edits. Profile brightness combines with hardware brightness. If the keyboard lighting is off or brightness is zero, the colors will stay dark.
-- Ctrl+S saves a named profile with its brightness. Use the **…** menu to import, export or delete profiles. The JSON file contains all 81 original colors for compatibility with the first release. Local settings are in `%LOCALAPPDATA%\RainyStudio`.
+- Ctrl+S saves a named profile with its brightness. Use the **…** menu to import, export or delete profiles. The JSON file contains all 81 original colors for compatibility with the first release. Local settings are in `%LOCALAPPDATA%\RainyStudio\Rust`.
 - **Apply while painting** sends edits after a short pause. **Built-in effects** turns off live painting and clears the last profile queued for automatic restore.
 
 ## Keys
+
+![Main layer and action catalog](img/keys-en.png)
 
 Remap keys on the base and Fn layers. The keyboard stores each change in memory. Fn itself is protected.
 
@@ -82,7 +85,7 @@ Rainy Studio reads each assignment back to verify it. Changed keys have orange l
 
 The firmware uses QMK 0.19+ keycodes. Test less common mappings such as mouse, browser, language and shortcut actions by pressing the key. A successful readback confirms the saved code, but firmware support varies.
 
-The first time Rainy Studio reads the layout, it saves `%LOCALAPPDATA%\RainyStudio\keymap-backup.json`. **Default** restores one key. **Restore mappings** restores the whole layout. **Undo** or Ctrl+Z reverses up to 20 changes in the current session. Before writing, the app checks that the current layout matches what it expects.
+The first time Rainy Studio reads the layout, it saves `%LOCALAPPDATA%\RainyStudio\Rust\keymap-backup.json`. **Default** restores one key. **Restore mappings** restores the whole layout. **Undo** or Ctrl+Z reverses up to 20 changes in the current session. Before writing, the app checks that the current layout matches what it expects.
 
 ## Macros
 
@@ -119,10 +122,12 @@ Press the assigned key again to stop a repeating macro. To stop all macros, choo
 - Rainy Studio preserves macros created in VIA. They appear as **VIA 1**, **VIA 2** and so on. You can edit steps that Rainy Studio recognizes.
 - If another app changes the keyboard macros, choose **Keep mine** or **Take the keyboard’s** at the top of the editor. Rainy Studio waits for your choice before writing.
 - Windows blocks input from a regular app to windows running as administrator. Keyboard macros still work in those windows.
-- Macro steps are stored in plain text in `%LOCALAPPDATA%\RainyStudio\macros.json`. Full settings exports and backups made before updates include them. Review these files before sharing.
+- Macro steps are stored in plain text in `%LOCALAPPDATA%\RainyStudio\Rust\macros.json`. Full settings exports and backups made before updates include them. Review these files before sharing.
 - Transfer macros through **Settings → Configurations → Macros**. Imported macros have no assigned keys. Review their steps before assigning them. A `.rainy` file excludes macros.
 
 ## Shortcuts
+
+![Global shortcuts and editor commands](img/shortcuts-en.png)
 
 Set up to eight global shortcuts using Ctrl or Alt to switch profiles, select built-in effects or open the editor. With Num Lock on, the number pad and top-row digits count as separate keys.
 
@@ -132,7 +137,7 @@ Click **Save shortcuts**. If a shortcut is taken or the file cannot be saved, yo
 
 Click the gear at the top to change the language, appearance or firmware. Language changes take effect immediately. Available languages are English, Russian, Polish, German, French, Spanish, Finnish and Italian.
 
-Resetting the app creates a backup in a folder beginning with `backup-` under `%LOCALAPPDATA%\RainyStudio` and disables startup with Windows. Your keyboard layout, layout backup and macros stay in place.
+In **General**, choose whether Rainy Studio opens in a window or in the tray at Windows startup. Before resetting, export your settings. The app attempts to save .backup copies of effects, colors, mixes and shortcuts. Reset disables startup and keeps firmware, key mappings and macros intact.
 
 See [Firmware](../README.md#firmware) for installation and factory firmware recovery.
 
@@ -143,6 +148,8 @@ Under **App profiles**, select an EXE and a saved color profile. The rule matche
 ### Configurations
 
 Use a **`.rainy` profile** to share per-key colors, a Layer studio mix, a keymap or any combination of the three. You can choose which parts to export and which to import. Drag the file into Rainy Studio to open it. Colors and mixes join your library under the names in the file. The app lists keymap changes before writing them. Exported keymaps replace macro assignments with the original keys. Transfer macros separately.
+
+Before importing a layout the app saves a copy of the current one in backups. Damaged settings are set aside with a .broken extension. Check errors.log in the settings folder for diagnostics.
 
 **Export all settings** saves a single JSON file with editor colors, profiles, effect settings, app rules, shortcuts, language, startup mode, macros and the current keymap. The keymap is omitted if the keyboard is unavailable. You can import the keymap and shortcuts separately. Import any custom profiles referenced by shortcuts first.
 
@@ -163,7 +170,7 @@ Click **Check for updates** to check GitHub for a new version and read its relea
 
 Rainy Studio verifies the signature on the SHA-256 checksum list and compares the download with its entry. If the signature is missing or invalid, the app will not run the file.
 
-- With the **installed version**, Rainy Studio backs up your settings to `%LOCALAPPDATA%\RainyStudio\backups` and opens the installer.
+- With the **installed version**, Rainy Studio backs up your settings to `%LOCALAPPDATA%\RainyStudio\Rust\backups` and opens the installer.
 - With the **portable version**, Rainy Studio opens the folder containing the archive. Extract it over your previous copy.
 
 Updating the app leaves the keyboard firmware unchanged.
@@ -175,11 +182,11 @@ Updating the app leaves the keyboard firmware unchanged.
 - By default, Rainy Studio checks the battery every 30 seconds and warns at 20%, 10% and 5%. Set a threshold to 0% to disable that alert. Press Fn+Space to check the charge on the keyboard itself.
 - The keyboard estimates charge from voltage, which rises during charging. The app displays **Charging** instead of a percentage while connected to power and charging. A drop of a few points just after unplugging reflects the voltage change.
 - **Battery saver** dims PC effects when the charge reaches the **Activate at** threshold.
-- **Lights off when idle** turns off wireless lighting after one minute without typing by default. Change the timer here. Press any key to turn the lights back on. Mouse movement only counts over the Rainy Studio window. V9 remembers the timer and runs it even with the app closed. V8 requires the app to stay open. The keyboard itself goes to sleep after five minutes without a keypress in wireless mode.
+- **Lights off when idle** is available on V9 and later. The keyboard remembers the interval and turns the lights off even when the app is closed. Press a key to wake the lights. V8 has no automatic idle shutoff in this edition.
 
 ## Appearance
 
-Choose **Dark**, **Light** or **Same as Windows** in **Settings → General** or the palette menu. Dark is the default. Changes apply immediately. **Same as Windows** follows the system theme. The keyboard diagram stays dark to keep the lighting visible.
+Choose **Dark**, **Light** or **Same as Windows** in **Settings → General** or the palette menu. Dark is the default. Changes apply immediately. **Same as Windows** follows the system theme. The virtual keyboard follows the selected theme.
 
 ![Rainy Studio in the light theme](img/light-en.png)
 
@@ -187,8 +194,8 @@ Choose one of six accent colors, pick a custom color or link the accent to the a
 
 ## Reconnecting
 
-The keyboard holds per-key colors in temporary memory. To restore them after a power cycle or connection change, click **Apply**, turn on **Restore on connection** and leave Rainy Studio running. The app checks the connection every 12 seconds and resends the last successfully applied profile if the colors have reset.
+The keyboard holds per-key colors in temporary memory. To restore them after a power cycle or connection change, click **Apply**, turn on **Restore on connection** and leave Rainy Studio running.
 
-The tray menu lists your mixes, ready-made mixes and, on V9, mixes stored on the keyboard. Selecting one starts playback immediately and replaces the current mix in Layer studio.
+The tray menu lists your mixes, ready-made mixes and, on V9 or later, mixes stored on the keyboard. Selecting one starts playback immediately and replaces the current mix in Layer studio.
 
 If a PC effect is running or app macros are assigned, closing the window minimizes Rainy Studio to the tray when available. Choose **Exit** to quit. PC playback stops and resumes the next time you open the editor. To prevent automatic playback, click **Stop** before exiting.

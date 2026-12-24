@@ -12,7 +12,7 @@ Get-FileHash .\RainyStudio-VERSION-setup.exe
 
 ## What will be signed
 
-- `RainyStudio.exe`, both the installed and the portable one, and the installer. Nothing else gets our signature: the Python and Qt libraries inside keep those of their authors, if they have any.
+- `RainyStudio.exe`, both the installed and the portable one, and the installer. Both packages contain the same Rust executable.
 - Only files that [the release workflow](../.github/workflows/release.yml) built on GitHub from a version tag in this repository. Files built on a personal computer are never sent for signing.
 - Every signing request is approved by hand.
 
