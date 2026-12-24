@@ -63,7 +63,7 @@ Use **Settings → Configurations → Macros** to transfer macros. Imported macr
    - `RainyStudio-…-setup.exe`: the installer. It needs no administrator rights, adds the app to the Start menu, and the app starts faster.
    - `RainyStudio-…-portable.zip`: the archive. Unpack it and run `RainyStudio.exe`.
 
-   The executables have no Windows code signature, so Windows may show a SmartScreen warning.
+   The executables have no Windows code signature yet, so SmartScreen may warn about an unknown publisher. Before running the file, compare the output of `Get-FileHash FILE` in PowerShell with `SHA256SUMS.txt` from the same release. If the hashes differ, do not run the file.
 2. Connect the keyboard with a cable and select USB with **Fn + Tab → Esc**.
 3. For per-key RGB and custom animations, see [Firmware](#firmware). Skip flashing for built-in effects, remapping, macros and themes.
 
@@ -100,6 +100,10 @@ The app writes errors and lost connections to `errors.log`. Open its folder in S
 While you record a macro, Rainy Studio captures keystrokes even in other windows. Stop recording before entering passwords. Macro steps are stored **in plain text** in `%LOCALAPPDATA%\RainyStudio\macros.json`. Full settings exports and pre-update backups include macros. Resetting the app preserves them.
 
 Audio is processed locally. Update checks contact GitHub manually or once a day if enabled. Daily checks are off by default. Macro steps are not sent to GitHub. Playing a macro can open a website or start an application.
+
+## Code signing policy
+
+Releases are not signed for Windows yet. The [code signing policy](docs/CODE-SIGNING.md) describes how release files are built, what will be signed and who approves it.
 
 ## Building from source
 
