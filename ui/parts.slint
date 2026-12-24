@@ -990,7 +990,11 @@ export component BatteryBadge inherits Rectangle {
         border-radius: 1.5px;
         background: root.charging ? Look.level-good : root.level <= 10 ? Look.level-low : root.level <= 20 ? Look.level-half : Look.level-good;
     }
-    if root.charging: Text { x: 14.5px; y: 7.5px; width: 14px; height: 15px; text: "\u{e945}"; font-family: Look.icons; font-size: 11px; color: Look.battery-ink; horizontal-alignment: center; vertical-alignment: center; }
+    // The Qt badge used a 3.5 px knockout behind a 1.5 px lightning stroke.
+    if root.charging: Image {
+        x: 13px; y: 7px; width: 16px; height: 16px;
+        source: Look.light ? @image-url("bolt-light.svg") : @image-url("bolt-dark.svg");
+    }
     words := Text { x: 38px + (root.width - 42px - self.preferred-width) / 2; text: root.text; font-size: 13px; color: Look.battery-ink; }
     touch := Touch { hint: (@tr("Заряд батареи") + " · ") + root.status; clicked => { root.clicked(); } }
 }

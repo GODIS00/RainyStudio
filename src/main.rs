@@ -2289,7 +2289,7 @@ fn main() -> Result<(), slint::PlatformError> {
         // The same state as in the reference pictures of the Python version
         if std::env::var_os("RAINY_OFFLINE").is_none() {
             let me = &mut *studio.borrow_mut();
-            let battery = Some(Battery { level: 76, powered: false, full: false });
+            let battery = Some(Battery { level: 76, powered: std::env::var_os("RAINY_CHARGING").is_some(), full: false });
             me.learn(&app, News { port: Some("USB"), version: 10, battery, idle: Some(1), light: Light { level: 7, ..me.light }, ..News::default() });
         }
         if std::env::var_os("RAINY_LIGHT").is_some() {
