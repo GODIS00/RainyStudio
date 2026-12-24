@@ -1,0 +1,171 @@
+import { Look, Shade, Card, Words, Muted, Section, Title, Gap, Push, Combo } from "parts.slint";
+import { Entry, Menu } from "windows.slint";
+
+export struct Bind { keys: string, action: string }
+
+export global Binds {
+    in property <[Bind]> rows;
+    in property <string> note: @tr("Чтобы удалить сочетание, очисти поле и сохрани изменения.");
+    /// The row that waits for keys
+    in property <int> recording: -1;
+    /// The row whose menu is open
+    in-out property <int> menu: -1;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in-out property <length> menu-width;
+    in property <[Entry]> options;
+    in property <int> current;
+    callback refresh;
+    callback record(int);
+    callback clear(int);
+    callback open(int);
+    callback choose(int, int);
+    callback save;
+    /// Windows: the keys of a shortcut were pressed.
+    callback fired(int);
+}
+
+component Keys inherits Rectangle {
+    in property <string> text;
+    in property <bool> waits;
+    callback clicked;
+    callback cleared;
+    width: 168px; height: 32px;
+    border-radius: Look.round;
+    border-width: root.waits ? 1px : 0px;
+    border-color: Look.accent;
+    background: touch.has-hover ? Look.high : Look.low;
+    animate background { duration: Look.glide; }
+    accessible-role: button;
+    accessible-label: root.text == "" ? @tr("Нажми сочетание") : root.text;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        x: 12px;
+        width: parent.width - 40px;
+        overflow: elide;
+        text: root.text == "" || root.waits ? @tr("Нажми сочетание") : root.text;
+        font-size: 13px;
+        color: root.waits ? Look.tint : root.text == "" ? Look.ink.with-alpha(0.5) : Look.ink;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if root.text != "" && !root.waits: Rectangle {
+        x: root.width - 28px;
+        width: 24px;
+        Text { text: "\u{e8bb}"; font-family: Look.icons; font-size: 8px; color: cross.has-hover ? Look.ink : Look.soft; }
+        cross := TouchArea { mouse-cursor: pointer; clicked => { root.cleared(); } }
+    }
+}
+
+export component ShortcutPage inherits Rectangle {
+    pad := FocusScope {
+        x: 0; y: 0; width: 0px; height: 0px;
+        key-pressed(event) => {
+            if event.modifiers.control && (event.text == "s" || event.text == "ы" || event.text == Key.Return) { Binds.save(); return accept; }
+            reject
+        }
+    }
+    init => { Binds.refresh(); pad.focus(); }
+    VerticalLayout {
+        spacing: 8px;
+        Title { height: 34px; text: @tr("Горячие клавиши"); }
+        Muted { height: 17px; text: @tr("Сочетания работают и в трее. Используй Ctrl или Alt с буквой, цифрой, Num 0–9 либо F1–F12."); overflow: elide; }
+        HorizontalLayout {
+            spacing: 12px;
+            for column in 2: VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 10px;
+                for line in 4: Rectangle {
+                    property <int> place: column * 4 + line;
+                    property <Bind> bind: Binds.rows[self.place];
+                    height: 86px;
+                    Shade { width: 100%; height: 100%; }
+                    Card {
+                        width: 100%; height: 100%;
+                        HorizontalLayout {
+                            padding: 14px; padding-top: 12px; padding-bottom: 12px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                spacing: 6px;
+                                Section { height: 20px; text: "0" + (place + 1) + ("   " + @tr("Сочетание")); }
+                                Keys {
+                                    text: bind.keys;
+                                    waits: Binds.recording == place;
+                                    clicked => { pad.focus(); Binds.record(place); }
+                                    cleared => { pad.focus(); Binds.clear(place); }
+                                }
+                                Gap { }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 6px;
+                                Section { height: 20px; text: @tr("Действие"); }
+                                Rectangle {
+                                    height: 32px;
+                                    Combo {
+                                        x: 0;
+                                        width: parent.width;
+                                        label: @tr("Действие");
+                                        text: bind.action;
+                                        open: Binds.menu == place;
+                                        clicked => {
+                                            pad.focus();
+                                            Binds.menu-x = self.absolute-position.x;
+                                            Binds.menu-y = self.absolute-position.y + 34px;
+                                            Binds.menu-width = self.width;
+                                            Binds.open(place);
+                                        }
+                                    }
+                                }
+                                Gap { }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Rectangle {
+            height: 74px;
+            Shade { width: 100%; height: 100%; }
+            Card {
+                width: 100%; height: 100%;
+                VerticalLayout {
+                    padding: 14px; padding-top: 10px; padding-bottom: 12px;
+                    spacing: 6px;
+                    Section { height: 18px; text: @tr("В РЕДАКТОРЕ"); }
+                    HorizontalLayout {
+                        for pair in [["Ctrl+S", @tr("Сохранить")], ["Ctrl+O", @tr("Открыть")], ["Ctrl+Z", @tr("Отменить")], ["Ctrl+Y", @tr("Повторить")], ["Ctrl+Enter", @tr("Применить")]]: HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 9px;
+                            Words { text: pair[0]; }
+                            Muted { text: pair[1]; }
+                            Gap { }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 34px;
+            spacing: 12px;
+            Muted { text: Binds.note; wrap: word-wrap; horizontal-stretch: 1; }
+            Push { kind: "primary"; text: @tr("Сохранить сочетания"); clicked => { pad.focus(); Binds.save(); } }
+        }
+    }
+}
+
+export component ShortcutWindows inherits Rectangle {
+    if Binds.menu >= 0: Menu {
+        x-wanted: Binds.menu-x; y-wanted: Binds.menu-y;
+        least: Binds.menu-width;
+        most: 354px;
+        current: Binds.current;
+        entries: Binds.options;
+        closed => { Binds.menu = -1; }
+        chosen(i) => {
+            let row = Binds.menu;
+            Binds.menu = -1;
+            Binds.choose(row, i);
+        }
+    }
+}

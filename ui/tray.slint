@@ -1,0 +1,84 @@
+import { Look, Bar } from "parts.slint";
+
+/// The sign beside the clock. It has no menu of its own: src/tray.rs shows a TrayMenu instead.
+export component Tray inherits SystemTrayIcon {
+    in property <string> state;
+    callback open;
+    icon: @image-url("logo.png");
+    title: "Rainy Studio";
+    tooltip: root.state;
+    clicked => { root.open(); }
+}
+
+/// more: opens another menu beside it, line: a line above it, off: only to read
+export struct TrayLine { text: string, id: int, more: bool, line: bool, off: bool }
+
+export component TrayMenu inherits Window {
+    in property <[TrayLine]> lines;
+    /// The line whose menu is open
+    in property <int> open: -1;
+    /// The heights of all lines together
+    in property <length> total;
+    callback chosen(int);
+    /// The mouse came to a line: its number and its upper edge.
+    callback over(int, length);
+    callback closed;
+    title: "Rainy Studio";
+    no-frame: true;
+    always-on-top: true;
+    default-font-family: "Nunito ExtraBlack";
+    default-font-size: 13px;
+    background: Look.light ? Look.card : Look.high;
+    public function top() { view.content-y = 0; }
+    /// How wide some words are. The lines themselves do not know it before the window is there.
+    public function measure(words: string) -> length { probe.text = words; probe.preferred-width }
+    probe := Text { visible: false; }
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.closed(); }
+            accept
+        }
+    }
+    view := Flickable {
+        interactive: false;
+        width: 100%; height: 100%;
+        content-width: self.width;
+        content-height: root.total;
+        VerticalLayout {
+            x: 0; y: 0;
+            width: view.width;
+            padding: 6px;
+            alignment: start;
+            for entry[i] in root.lines: VerticalLayout {
+                if entry.line: Rectangle {
+                    height: 9px;
+                    Rectangle { x: 8px; width: parent.width - 16px; height: 1px; background: Look.light ? Look.line : Look.highest; }
+                }
+                line := Rectangle {
+                    property <bool> lit: (touch.has-hover || root.open == i) && !entry.off;
+                    height: 34px;
+                    border-radius: 9px;
+                    background: self.lit ? Look.accent : Look.accent.with-alpha(0);
+                    words := Text { x: 18px; text: entry.text; color: entry.off ? Look.disabled : line.lit ? white : Look.ink; }
+                    if entry.more: Text { x: parent.width - 22px; text: "\u{e76c}"; font-family: Look.icons; font-size: 10px; color: line.lit ? white : Look.soft; }
+                    touch := TouchArea {
+                        clicked => { if !entry.off { if entry.more { root.over(i, line.absolute-position.y); } else { root.chosen(entry.id); } } }
+                        changed has-hover => { if self.has-hover { root.over(i, line.absolute-position.y); } }
+                    }
+                    accessible-role: button;
+                    accessible-label: entry.text;
+                    accessible-action-default => { touch.clicked(); }
+                }
+            }
+        }
+    }
+    if root.total > root.height: Bar {
+        x: root.width - 8px; y: 8px;
+        width: 6px; height: root.height - 16px;
+        all: root.total;
+        seen: root.height;
+        at: -view.content-y;
+        moved(to) => { view.content-y = -to; }
+    }
+}

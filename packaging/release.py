@@ -1,15 +1,8 @@
-"""Builds everything for a release into dist: the installer, the portable archive, their hashes.
-
-    release.py          all stages at once
-    release.py build    the program
-    release.py pack     the installer and the archive, from the program in dist
-    release.py seal     the hashes of both and their signature, needs the author's key
-
-The stages are apart because a Windows signature changes a file: the program is signed
-before pack, the installer before seal. .github/workflows/release.yml does the first two.
-The installer needs Inno Setup 7. Its ISCC.exe is looked up in ISCC, PATH and the usual folders."""
+"""Package the compiled Rust application. Sign checksums locally with seal."""
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,10 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-sys.path.insert(0, str(ROOT / "src"))
-from version import VERSION  # noqa: E402
-
-NAME = "RainyStudio-" + VERSION
+HERE = ROOT / "packaging"
+VERSION = re.search(r'^version = "(.+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)[1]
 
 
 def compiler():
@@ -34,69 +25,82 @@ def compiler():
     raise SystemExit("Inno Setup 7 not found: https://jrsoftware.org/isdl.php")
 
 
-def archive():
-    target = DIST / (NAME + "-portable.zip")
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
-        for path in (DIST / "RainyStudio.exe", ROOT / "packaging" / "README.txt", ROOT / "LICENSE",
-                     ROOT / "docs" / "THIRD-PARTY.md"):
-            out.write(path, NAME + "/" + path.name)
-    return target
+def licenses():
+    """The texts of everything that is inside the program: what cargo has linked, and the font."""
+    raw = subprocess.run(["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-gnu"],
+                         cwd=ROOT, check=True, capture_output=True).stdout
+    data = json.loads(raw)
+    packages = {p["id"]: p for p in data["packages"]}
+    nodes = {n["id"]: n for n in data["resolve"]["nodes"]}
+    root = data["resolve"]["root"]
+    seen, open_ = set(), [root]
+    while open_:
+        now = open_.pop()
+        if now in seen:
+            continue
+        seen.add(now)
+        for dep in nodes[now]["deps"]:
+            macro = any("proc-macro" in t["kind"] for t in packages[dep["pkg"]]["targets"])
+            if not macro and any(kind["kind"] is None for kind in dep["dep_kinds"]):
+                open_.append(dep["pkg"])
+    rows, texts = [], {}
+    for package in sorted((packages[i] for i in seen if i != root), key=lambda p: (p["name"], p["version"])):
+        name = f"{package['name']} {package['version']}"
+        rows.append(f"{name}: {package['license'] or 'see its text'}, {package['repository'] or 'crates.io'}")
+        for path in sorted(Path(package["manifest_path"]).parent.iterdir()):
+            if path.is_file() and re.match(r"(licen[sc]e|copying|unlicense|notice)", path.name, re.I):
+                text = path.read_text(encoding="utf-8", errors="replace").strip()
+                texts.setdefault(text, []).append(name)
+        for path in sorted((Path(package["manifest_path"]).parent / "LICENSES").glob("*Royalty-free*")):
+            texts.setdefault(path.read_text(encoding="utf-8").strip(), []).append(name)
+    texts.setdefault((ROOT / "ui" / "fonts" / "OFL.txt").read_text(encoding="utf-8").strip(), []).append("Nunito")
+    line = "\n\n" + "=" * 80 + "\n"
+    head = ("Rainy Studio is under the MIT License. It contains these components.\n\n"
+            "Slint is used under the Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0.\n"
+            "Made with Slint: https://slint.dev\n"
+            "Nunito: SIL Open Font License 1.1. The arrows, dots and the tick in it are ours.\n"
+            "The standard library of Rust: MIT or Apache-2.0. The runtime of GCC: GPL-3.0 with the runtime exception.\n"
+            "The factory firmware belongs to Wobkey and is not included.\n\n")
+    whole = head + "\n".join(rows) + "".join(line + ", ".join(names) + "\n\n" + text for text, names in texts.items())
+    (HERE / "THIRD-PARTY.txt").write_text(whole + "\n", encoding="utf-8")
+    return len(rows), len(texts)
 
 
-def installer(iscc):
-    numbers = VERSION.split("-")[0] + ".0"
-    subprocess.run([iscc, "/Qp", "/DAppVersion=" + VERSION, "/DNumbers=" + numbers,
-                    str(ROOT / "packaging" / "installer.iss")], check=True)
-    return DIST / (NAME + "-setup.exe")
-
-
-def sign(path):
-    """The app installs only what this signature covers. The key never enters the repository;
-    copies that are out there trust this one alone, so it must not get lost."""
-    from cryptography.hazmat.primitives.serialization import load_pem_private_key
-
-    import updater
-
-    place = Path(os.environ.get("RAINY_KEY") or Path.home() / ".rainystudio" / "release-key.pem")
-    if not place.exists():
-        raise SystemExit(f"No release key at {place}: the app would refuse this release")
-    data = path.read_bytes()
-    signature = load_pem_private_key(place.read_bytes(), None).sign(data)
-    if not updater.signed(data, signature):
-        raise SystemExit("The key does not match updater.KEY")
-    path.with_name(updater.SIGNATURE).write_text(signature.hex() + "\n", encoding="ascii", newline="\n")
-
-
-def build():
-    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN",
-                    str(ROOT / "packaging" / "RainyStudio.spec")], cwd=ROOT, check=True)
+NAME = f"RainyStudio-{VERSION}"
 
 
 def pack():
-    installer(compiler())
-    archive()
+    name = NAME
+    program = DIST / "RainyStudio.exe"
+    if not program.exists():
+        raise SystemExit(f"{program} is missing")
+    print("licenses: %d components, %d texts" % licenses())
+    subprocess.run([compiler(), "/Qp", "/DAppVersion=" + VERSION, "/DNumbers=" + VERSION.split("-")[0] + ".0", "/DBuild=" + name,
+                    str(HERE / "installer.iss")], check=True)
+    with zipfile.ZipFile(DIST / (name + "-portable.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+        out.write(program, name + "/RainyStudio.exe")
+        for path in (HERE / "README.txt", HERE / "THIRD-PARTY.txt", ROOT / "LICENSE"):
+            out.write(path, f"{name}/{path.name}")
 
 
 def seal():
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
     files = [DIST / (NAME + end) for end in ("-setup.exe", "-portable.zip")]
-    for path in files:
-        if not path.exists():
-            raise SystemExit(f"{path} is missing")
-    lines = [f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in files]
-    (DIST / "SHA256SUMS.txt").write_text("".join(lines), encoding="ascii", newline="\n")
-    sign(DIST / "SHA256SUMS.txt")
-    print("".join(lines), end="")
-
-
-def main(names):
-    stages = {"build": build, "pack": pack, "seal": seal}
-    if not names:
-        compiler()  # better to learn now than after the build
-    elif len(names) > 1 or names[0] not in stages:
-        raise SystemExit("Usage: release.py [build | pack | seal]")
-    for name in names or stages:
-        stages[name]()
+    data = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files).encode("ascii")
+    path = Path(os.environ.get("RAINY_KEY") or Path.home() / ".rainystudio" / "release-key.pem")
+    key = load_pem_private_key(path.read_bytes(), None)
+    if key.public_key().public_bytes_raw().hex() != "a70417d0304b89474c32257c110b9478494a47003b724e5fb952ae1bef1f0d19":
+        raise SystemExit("Incorrect release key")
+    signature = key.sign(data)
+    key.public_key().verify(signature, data)
+    (DIST / "SHA256SUMS.txt").write_bytes(data)
+    (DIST / "SHA256SUMS.txt.sig").write_bytes(signature.hex().encode() + b"\n")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    if sys.argv[1:] == ["pack"]:
+        pack()
+    elif sys.argv[1:] == ["seal"]:
+        seal()
+    else:
+        raise SystemExit("Usage: release.py pack | seal")

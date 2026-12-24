@@ -1,0 +1,62 @@
+// New versions of the program
+import { Look, Words, Muted, Title, Line, Gap, Push, Switch, Bar } from "parts.slint";
+
+export global Updates {
+    in property <string> status;
+    in property <string> notes;
+    in property <bool> auto;
+    in property <bool> busy;
+    in property <bool> found;
+    in property <bool> loading;
+    in property <int> percent;
+    in property <bool> installed;
+    callback check();
+    callback load();
+    callback switch(bool);
+    callback open-page();
+}
+
+export component UpdateSection inherits VerticalLayout {
+    padding: 25px;
+    padding-top: 20px;
+    padding-bottom: 21px;
+    spacing: 12px;
+    Title { height: 30px; text: @tr("Обновления"); }
+    Line { }
+    HorizontalLayout {
+        spacing: 8px;
+        Words { text: Updates.status; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Push { kind: "tonal"; text: @tr("Проверить обновления"); enabled: !Updates.busy; clicked => { Updates.check(); } } }
+    }
+    HorizontalLayout { alignment: start; Switch { text: @tr("Проверять раз в день"); on: Updates.auto; flipped(on) => { Updates.switch(on); } } }
+    Muted { wrap: word-wrap; text: @tr("Программа обращается только к GitHub. Если выключить, проверка идёт лишь по кнопке."); }
+    Rectangle {
+        vertical-stretch: 1;
+        clip: true;
+        view := Flickable {
+            width: parent.width - 12px;
+            content-height: written.preferred-height;
+            written := Words { x: 0; y: 0; width: view.width; text: Updates.notes; wrap: word-wrap; vertical-alignment: top; }
+        }
+        if view.content-height > parent.height: Bar {
+            x: parent.width - 6px; y: 0;
+            width: 6px; height: parent.height;
+            all: view.content-height;
+            seen: parent.height;
+            at: -view.content-y;
+            moved(to) => { view.content-y = -to; }
+        }
+    }
+    if Updates.loading: Rectangle {
+        height: 8px;
+        border-radius: 4px;
+        background: Look.highest;
+        Rectangle { x: 0; width: parent.width * Updates.percent / 100; border-radius: 4px; background: Look.accent; }
+    }
+    HorizontalLayout {
+        height: 32px;
+        if Updates.found: Push { kind: "primary"; text: Updates.installed ? @tr("Скачать и установить") : @tr("Скачать архив"); enabled: !Updates.busy; clicked => { Updates.load(); } }
+        Gap { }
+        VerticalLayout { alignment: center; Push { text: @tr("Страница выпусков"); clicked => { Updates.open-page(); } } }
+    }
+}

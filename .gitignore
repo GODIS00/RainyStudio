@@ -12,3 +12,6 @@ dist/
 
 # The release key lives in the home folder and never here
 *.pem
+
+/target/
+*.ppm

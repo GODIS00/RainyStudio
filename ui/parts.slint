@@ -1,0 +1,996 @@
+import "fonts/Nunito-ExtraBlack.ttf";
+
+/// Every colour of the interface. Rust sets the inputs.
+export global Look {
+    in property <bool> light;
+    in property <color> accent: #5475be;
+    /// The accent as words on a card, and as words on a tint of it
+    in property <color> tint: #7295e2;
+    in property <color> on-soft: white;
+    in property <string> icons: "Segoe MDL2 Assets";
+    out property <color> back: root.light ? #f3f4f8 : #15161b;
+    out property <color> low: root.light ? #eceef4 : #1a1b21;
+    out property <color> card: root.light ? #ffffff : #1f2027;
+    out property <color> high: root.light ? #e9ecf4 : #282932;
+    out property <color> highest: root.light ? #dce0ea : #32333e;
+    out property <color> pressed: root.light ? #ced4e1 : #3c3d49;
+    out property <color> line: root.light ? #e6e9f0 : #2e2f39;
+    out property <color> outline: root.light ? #a9aebc : #4a4b58;
+    out property <color> field-hover: root.light ? #b4b9c7 : #474856;
+    out property <color> swatch-hover: root.light ? #a9aebc : #888d9c;
+    out property <color> ink: root.light ? #1c1e27 : #f4f4f8;
+    out property <color> soft: root.light ? #575c6b : #a7a9b5;
+    out property <color> strong: root.light ? #1c1e27 : white;
+    out property <color> nav: root.light ? #454a59 : #b9bdca;
+    out property <color> sign: root.light ? #4d5261 : #c1c6d3;
+    out property <color> disabled: root.light ? #9a9fae : #5b5d69;
+    out property <color> locked: root.light ? #a4a9b7 : #565865;
+    out property <color> faint: root.light ? #7c8190 : #6f7180;
+    out property <color> unseen: root.light ? #8b909e : #7d808e;
+    out property <color> danger: root.light ? #c02b3c : #f6959e;
+    out property <color> danger-soft: root.light ? #fbe3e6 : #40252f;
+    out property <color> field: root.light ? #eceef4 : #292b34;
+    out property <color> field-line: root.light ? #eceef4 : #292b34;
+    out property <color> knob-off: root.light ? #ffffff : #9a9cab;
+    out property <color> track-off: root.light ? #c5c9d5 : #32333e;
+    out property <color> knob-locked: root.light ? #eef0f5 : #8e8e93;
+    out property <color> shadow: root.light ? #28304a03 : #00000008;
+    /// The drawn keyboard: its case, the letters, the other keys, what is written on them
+    out property <color> case: root.light ? #e1e4ec : #22232b;
+    out property <color> key: root.light ? #ffffff : #32333e;
+    out property <color> side-key: root.light ? #eff1f6 : #2a2b34;
+    out property <color> key-ink: root.light ? #303446 : #f5f5f7;
+    out property <color> key-chosen: root.light ? #b8ccff : #4c6bb5;
+    out property <color> role-changed: root.light ? #ffdcc2 : #ff9854;
+    out property <color> role-system: root.light ? #b5ede2 : #3fc9b4;
+    out property <color> role-fn: root.light ? #dcd6ff : #8f7cff;
+    /// The accent as the ground of something chosen
+    out property <color> tinge: root.accent.with-alpha(root.light ? 0.16 : 0.28);
+    /// One radius for everything that can be pressed
+    out property <length> round: 11px;
+    /// How long a colour takes to change
+    out property <duration> glide: 160ms;
+    out property <color> online-ink: root.light ? #0b7350 : #48dcad;
+    out property <color> online-back: root.light ? #dcf3ea : #182e2c;
+    out property <color> offline-ink: root.light ? #575c6b : #acb0bf;
+    out property <color> offline-back: root.light ? #e1e4ec : #282932;
+    out property <color> battery-back: root.light ? #f6f7fa : #252730;
+    out property <color> battery-hover: root.light ? #ffffff : #333540;
+    out property <color> battery-line: root.light ? #6b7080 : #adb2bf;
+    out property <color> battery-ink: root.light ? #2a2d38 : #ebedf4;
+    out property <color> level-low: root.light ? #e0404f : #fa737d;
+    out property <color> level-half: root.light ? #dd8f1f : #efb460;
+    out property <color> level-good: root.light ? #1fae7c : #53d5a5;
+}
+
+/// side: not a letter, a digit or an F key
+export struct Cap { label: string, x: float, y: float, w: float, side: bool }
+/// id -1: the title of a group
+/// off: the firmware of the keyboard can not do it
+export struct Row { id: int, text: string, off: bool }
+export struct Slider { id: int, label: string, lo: int, hi: int, unit: string, value: int }
+export struct Choice { id: int, label: string, options: [string], value: int }
+export struct Toggle { id: int, label: string, on: bool }
+export struct Palette { name: string, stops: [color] }
+export struct Rule { app: string, profile: string }
+/// own: made by the user
+export struct Profile { name: string, picture: image, chosen: bool, own: bool }
+/// A layer of the constructor. seen: it shows something
+export struct Stratum { name: string, on: bool, seen: bool, keyless: bool }
+/// A place for a mix in the memory of the keyboard
+export struct Place { name: string, filled: bool, chosen: bool, whole: bool }
+export struct Seed { name: string, colour: color, chosen: bool }
+
+/// The soft shadow of a card. All of them lie behind all cards.
+export component Shade inherits Rectangle {
+    in property <length> radius: 18px;
+    for n in 3: Rectangle {
+        property <length> spread: (3 - n) * 3px;
+        x: -self.spread;
+        y: 3px - self.spread / 2;
+        width: root.width + 2 * self.spread;
+        height: root.height + 1.5 * self.spread;
+        border-radius: root.radius + self.spread;
+        // Only the rim: what lies under the card would be painted for nothing.
+        border-width: self.spread + 8px;
+        border-color: Look.shadow;
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Look.card;
+    border-radius: 18px;
+}
+
+/// The case of the drawn keyboard: as white as the real one, or graphite in the dark look
+export component Case inherits Rectangle {
+    Shade { width: 100%; height: 100%; radius: 20px; }
+    Rectangle {
+        border-radius: 20px;
+        background: Look.case;
+        border-width: 1px;
+        border-color: Look.light ? #d3d8e4 : #2e2f39;
+    }
+}
+
+/// Words: 13 px and bold unless told otherwise
+export component Words inherits Text {
+    color: Look.ink;
+    font-size: 13px;
+    vertical-alignment: center;
+}
+export component Muted inherits Text {
+    color: Look.soft;
+    font-size: 12px;
+    vertical-alignment: center;
+}
+export component Section inherits Text {
+    color: Look.soft;
+    font-size: 11px;
+    letter-spacing: 1px;
+    vertical-alignment: center;
+}
+export component Title inherits Text {
+    color: Look.ink;
+    font-size: 22px;
+    vertical-alignment: center;
+}
+export component Line inherits Rectangle {
+    height: 1px;
+    background: Look.line;
+}
+export component Gap inherits Rectangle { horizontal-stretch: 1; min-width: 0px; }
+
+/// What appears under a control when the mouse rests on it. Drawn by the window, over everything.
+export global Hint {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+/// A place to click that can show a hint
+export component Touch inherits TouchArea {
+    in property <string> hint;
+    mouse-cursor: pointer;
+    changed has-hover => {
+        if self.has-hover && self.hint != "" { rest.running = true; } else { rest.running = false; if Hint.text == self.hint { Hint.text = ""; } }
+    }
+    rest := Timer {
+        interval: 700ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            Hint.x = root.absolute-position.x + root.mouse-x;
+            Hint.y = root.absolute-position.y + root.mouse-y;
+            Hint.text = root.hint;
+        }
+    }
+    clicked => { Hint.text = ""; }
+}
+
+/// All buttons. primary: the one thing to do here, tonal: important, plain and small: everything
+/// else, text and chip: without a ground until the mouse comes, key: an action for a key, danger
+export component Push inherits Rectangle {
+    in property <string> text;
+    in property <string> kind;
+    in property <string> hint;
+    in property <bool> enabled: true;
+    /// A button that is chosen itself
+    in property <bool> current;
+    in property <length> size: 13px;
+    in property <length> pad: root.kind == "primary" ? 19px : root.kind == "text" ? 8px : root.kind == "small" || root.kind == "chip" ? 11px : root.kind == "key" ? 6px : 13px;
+    callback clicked;
+    property <bool> over: touch.has-hover && root.enabled;
+    property <bool> quiet: root.kind == "text" || root.kind == "chip" || root.kind == "danger";
+    property <bool> soft: root.kind == "tonal" || ((root.kind == "chip" || root.kind == "small") && root.current);
+    property <bool> strong: root.kind == "primary" || (root.current && !root.soft);
+    height: root.kind == "primary" ? 34px : root.kind == "tonal" ? 32px : root.kind == "text" || root.kind == "key" ? 28px : 30px;
+    min-width: max(root.kind == "key" ? 52px : 0px, label.preferred-width + 2 * root.pad);
+    horizontal-stretch: 0;
+    border-radius: Look.round;
+    background: !root.enabled && !(root.kind == "key" && root.current) ? (root.quiet ? Look.low.with-alpha(0) : Look.low)
+        : root.strong ? (touch.pressed ? Look.accent.darker(12%) : root.over ? Look.accent.brighter(10%) : Look.accent)
+        : root.soft ? Look.accent.with-alpha((Look.light ? 0.16 : 0.28) + (root.over ? 0.09 : 0))
+        : root.kind == "danger" ? (root.over ? Look.danger-soft : Look.danger-soft.with-alpha(0))
+        : root.quiet ? (root.over ? Look.high : Look.high.with-alpha(0))
+        : touch.pressed ? Look.pressed : root.over ? Look.highest : Look.high;
+    animate background { duration: Look.glide; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    label := Text {
+        y: (parent.height - self.height) / 2 + (touch.pressed ? 0.7px : 0px);
+        text: root.text;
+        font-size: root.size;
+        horizontal-alignment: center;
+        color: !root.enabled && !(root.kind == "key" && root.current) ? Look.disabled
+            : root.strong ? white
+            : root.soft ? Look.on-soft
+            : root.kind == "danger" ? Look.danger
+            : root.kind == "text" ? (root.over ? Look.strong : Look.tint)
+            : root.kind == "chip" && !root.over ? Look.nav : Look.ink;
+        animate color { duration: Look.glide; }
+    }
+    touch := Touch { hint: root.hint; enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+/// A square button with a sign of the Windows font
+export component Glyph inherits Rectangle {
+    in property <string> sign;
+    in property <string> hint;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 30px; height: 32px;
+    border-radius: Look.round;
+    background: touch.has-hover && root.enabled ? Look.highest : Look.high.with-alpha(0);
+    animate background { duration: Look.glide; }
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    // Twice, half a pixel apart: Qt makes these signs bold in the same way.
+    for n in 2: Text {
+        x: (root.width - self.width) / 2 + (n == 0 ? -0.35px : 0.35px);
+        text: root.sign;
+        font-family: Look.icons;
+        font-size: 17px;
+        color: touch.has-hover && root.enabled ? Look.ink : Look.soft;
+    }
+    touch := Touch { hint: root.hint; enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+/// A small sign without a frame
+export component Tool inherits Rectangle {
+    in property <string> sign;
+    in property <string> hint;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 26px; height: 24px;
+    border-radius: 8px;
+    background: touch.has-hover && root.enabled ? Look.high : Look.high.with-alpha(0);
+    animate background { duration: Look.glide; }
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    for n in 2: Text {
+        x: (root.width - self.width) / 2 + (n == 0 ? -0.35px : 0.35px);
+        y: (root.height - self.height) / 2 + 1.5px;
+        text: root.sign;
+        font-family: Look.icons;
+        font-size: 13px;
+        color: !root.enabled ? Look.disabled.with-alpha(0.6) : touch.has-hover ? Look.ink : Look.soft;
+    }
+    touch := Touch { hint: root.hint; enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+/// A little keyboard with a name
+export component Thumb inherits Rectangle {
+    in property <string> name;
+    in property <image> picture;
+    in property <bool> chosen;
+    callback clicked;
+    width: 130px; height: 78px;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        x: 0.5px; y: 0.5px; width: 129px; height: 77px;
+        border-radius: 14px;
+        border-width: root.chosen ? 2px : 0px;
+        border-color: Look.accent;
+        background: root.chosen ? Look.card.mix(Look.accent, Look.light ? 0.88 : 0.8) : hand.has-hover ? Look.high : Look.card;
+        animate background { duration: Look.glide; }
+    }
+    Image { x: 10px; y: 8px; width: 112px; height: 42px; source: root.picture; }
+    Text { x: 10px; y: 56px; width: 110px; height: 16px; text: root.name; font-size: 12px; color: Look.ink; overflow: elide; vertical-alignment: center; }
+    hand := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// The layers of the constructor. A row dragged up or down changes places with the others at once.
+export component LayerList inherits Rectangle {
+    in property <[Stratum]> rows;
+    in property <int> current;
+    callback choose(int);
+    callback flip(int);
+    callback carry(int, int);
+    callback dropped;
+    clip: true;
+    for row[i] in root.rows: Rectangle {
+        y: i * 30px + 1px; height: 28px;
+        border-radius: Look.round;
+        background: i == root.current ? Look.accent : hand.has-hover && hand.over == i ? Look.high : transparent;
+        accessible-role: list-item;
+        accessible-label: row.name;
+        accessible-item-selected: i == root.current;
+        accessible-checkable: true;
+        accessible-checked: row.on;
+        accessible-action-default => { root.choose(i); }
+        for n in row.on ? 2 : 0: Text { x: 8px + n * 0.4px; text: "\u{e73e}"; font-family: Look.icons; font-size: 11px; color: Look.ink.with-alpha(0.85); }
+        if !row.on: Rectangle {
+            x: 5px; width: 17px; height: 17px;
+            border-radius: 4px; border-width: 1px;
+            border-color: i == root.current ? #ffffff80 : Look.outline.with-alpha(0.35);
+        }
+        Text {
+            x: 28px; width: parent.width - 32px;
+            text: row.keyless ? row.name + " · 0" : row.name;
+            overflow: elide;
+            font-size: 13px;
+            color: i == root.current ? white : row.seen ? Look.ink : Look.unseen;
+        }
+    }
+    hand := Touch {
+        property <bool> moving;
+        property <int> grip: -1;
+        out property <int> over: self.mouse-y < 0 || self.mouse-y >= root.rows.length * 30px ? -1 : floor(self.mouse-y / 30px);
+        mouse-cursor: self.moving ? grabbing : default;
+        hint: self.over < 0 ? "" : root.rows[self.over].name + "\n" + (root.rows[self.over].keyless ? @tr("Слой не виден: выбери ему клавиши") : @tr("Перетащи слой, чтобы поменять порядок"));
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                self.grip = self.over;
+                self.moving = false;
+                if self.over >= 0 && self.mouse-x >= 24px { root.choose(self.over); }
+            }
+            if event.button == PointerEventButton.left && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                if self.moving { root.dropped(); }
+                else if self.grip >= 0 && self.grip == self.over && self.mouse-x < 24px { root.flip(self.grip); }
+                self.moving = false;
+                self.grip = -1;
+            }
+        }
+        moved => {
+            if self.pressed && self.grip >= 0 {
+                if !self.moving && abs(self.mouse-y - self.pressed-y) >= 10px {
+                    if self.grip != root.current { root.choose(self.grip); }
+                    self.moving = true;
+                }
+                if self.moving && clamp(floor(self.mouse-y / 30px), 0, root.rows.length - 1) != root.current {
+                    root.carry(root.current, clamp(floor(self.mouse-y / 30px), 0, root.rows.length - 1));
+                }
+            }
+        }
+    }
+}
+
+/// A button of the window itself
+export component Frame inherits Rectangle {
+    in property <string> sign;
+    in property <string> hint;
+    in property <bool> leave;
+    callback clicked;
+    width: 34px; height: 32px;
+    border-radius: 9px;
+    background: root.leave ? (touch.pressed ? #a52230 : touch.has-hover ? #c42b3b : transparent)
+        : touch.pressed ? Look.high : touch.has-hover ? Look.highest : transparent;
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        text: root.sign;
+        font-family: Look.icons;
+        font-size: 11px;
+        color: root.leave && touch.has-hover ? white : Look.ink;
+    }
+    touch := Touch { mouse-cursor: default; hint: root.hint; clicked => { root.clicked(); } }
+}
+
+export component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    callback clicked;
+    width: label.preferred-width + 26px;
+    height: 30px;
+    border-radius: Look.round;
+    background: touch.has-hover && !root.chosen ? Look.high : Look.high.with-alpha(0);
+    animate background { duration: Look.glide; }
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        text: root.text;
+        color: root.chosen ? white : touch.has-hover ? Look.ink : Look.soft;
+        animate color { duration: Look.glide; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// One grey track, a light pill glides to the chosen segment
+export component Segments inherits Rectangle {
+    in property <[string]> options;
+    in property <int> value;
+    in property <bool> enabled: true;
+    callback chosen(int);
+    property <length> pill-x;
+    property <length> pill-width;
+    /// It glides only after it has found its first place.
+    property <bool> placed;
+    height: 34px;
+    width: row.preferred-width;
+    border-radius: Look.round + 3px;
+    background: Look.light ? #e6e9f1 : Look.low;
+    Rectangle {
+        x: root.pill-x; y: 3px;
+        width: root.pill-width; height: root.height - 6px;
+        border-radius: Look.round;
+        background: Look.light ? white : Look.highest;
+        animate x, width { duration: root.placed ? 190ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    }
+    row := HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in root.options: segment := Rectangle {
+            property <bool> on: root.value == i;
+            property <length> spot: self.on ? self.x : -1px;
+            function settle() { if self.on { root.pill-x = self.x; root.pill-width = self.width; } }
+            init => { self.settle(); }
+            changed spot => { if self.on && root.pill-width > 0 { root.placed = true; } self.settle(); }
+            changed width => { self.settle(); }
+            width: label.preferred-width + 22px;
+            accessible-role: button;
+            accessible-label: option;
+            accessible-checkable: true;
+            accessible-checked: self.on;
+            accessible-action-default => { if root.enabled { root.chosen(i); } }
+            label := Text {
+                text: option;
+                color: !root.enabled ? Look.disabled : parent.on ? Look.on-soft : touch.has-hover ? Look.ink : Look.soft;
+                animate color { duration: Look.glide; }
+            }
+            touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.chosen(i); } }
+        }
+    }
+}
+
+/// The slider of the Python version: a white knob that grows a little while it is held
+export component Slide inherits Rectangle {
+    in property <string> label;
+    in property <int> lo;
+    in property <int> hi: 10;
+    in property <int> value;
+    in property <bool> enabled: true;
+    in property <bool> tinted;
+    in property <brush> tints;
+    /// The colour under the knob
+    in property <color> under;
+    callback edited(int);
+    callback released;
+    property <length> end: 16.52px;
+    property <length> thick: (root.tinted ? 8px : 5px) + (touch.has-hover ? 2px : 0px);
+    property <length> at: root.end + (root.width - 2 * root.end) * ((root.value - root.lo) / max(1, root.hi - root.lo));
+    property <length> grown: touch.pressed ? 11.5px : 9px;
+    animate thick { duration: 160ms; }
+    animate at { duration: touch.pressed ? 70ms : 220ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+    animate grown { duration: 260ms; easing: ease-out-back; }
+    height: 32px;
+    horizontal-stretch: 1;
+    min-width: 60px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.lo;
+    accessible-value-maximum: root.hi;
+    accessible-action-set-value(text) => { if text.is-float() { root.put(text.to-float()); } }
+    accessible-action-increment => { root.put(root.value + 1); }
+    accessible-action-decrement => { root.put(root.value - 1); }
+    function put(to: float) {
+        if root.enabled && Math.round(clamp(to, root.lo, root.hi)) != root.value { root.edited(Math.round(clamp(to, root.lo, root.hi))); }
+    }
+    function follow(x: length) { root.put(root.lo + (root.hi - root.lo) * clamp((x - root.end) / (root.width - 2 * root.end), 0, 1)); }
+    bar := Rectangle {
+        x: root.end - 9px;
+        width: root.width - 2 * root.end + 18px;
+        height: root.thick;
+        border-radius: self.height / 2;
+        background: root.tinted ? root.tints : Look.highest;
+        if !root.tinted: Rectangle {
+            x: 0;
+            width: max(root.thick, root.at - bar.x + 4.5px);
+            border-radius: bar.border-radius;
+            background: root.enabled ? Look.accent : Look.outline;
+        }
+    }
+    for n in 3: Rectangle {
+        property <length> r: root.grown + 4px - n * 1.3px;
+        x: root.at - self.r;
+        y: root.height / 2 + 1.5px - self.r;
+        width: 2 * self.r; height: 2 * self.r;
+        border-radius: self.r;
+        background: n == 0 ? #0000000a : n == 1 ? #00000010 : #00000018;
+    }
+    Rectangle {
+        x: root.at - root.grown;
+        width: 2 * root.grown; height: 2 * root.grown;
+        border-radius: root.grown;
+        background: root.enabled ? white : Look.knob-locked;
+        if root.tinted: Rectangle {
+            width: parent.width * 0.62; height: self.width;
+            border-radius: self.width / 2;
+            background: root.under;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down { root.follow(self.mouse-x); }
+                if event.kind == PointerEventKind.up { root.released(); }
+            }
+        }
+        moved => { if self.pressed { root.follow(self.mouse-x); } }
+        scroll-event(event) => {
+            if event.delta-y != 0 { root.put(root.value + (event.delta-y > 0 ? 1 : -1)); root.released(); return accept; }
+            reject
+        }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <string> text;
+    in property <string> label: root.text;
+    in property <string> hint;
+    in property <bool> on;
+    callback flipped(bool);
+    height: 22px;
+    width: 45px + (root.text == "" ? 0px : words.preferred-width);
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flipped(!root.on); }
+    Rectangle {
+        x: 0.7px;
+        width: 36.6px; height: 20.5px; border-radius: 10.2px;
+        background: root.on ? Look.accent : Look.track-off;
+        animate background { duration: Look.glide; }
+        for n in 2: Rectangle {
+            x: root.on ? 17.6px : 2.2px;
+            animate x { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            y: n == 0 ? 2.6px : 2.2px;
+            width: 16.1px; height: 16.1px; border-radius: 8.05px;
+            background: n == 0 ? #00000032 : root.on ? white : Look.knob-off;
+        }
+    }
+    words := Text { x: 45px; text: root.text; color: Look.ink; font-size: 12px; }
+    Touch { hint: root.hint; clicked => { root.flipped(!root.on); } }
+}
+
+export component Field inherits Rectangle {
+    in property <string> hint;
+    in property <string> label: root.hint;
+    in-out property <string> text <=> input.text;
+    out property <bool> has-focus: input.has-focus;
+    /// A cross at the end empties it.
+    in property <bool> clearable;
+    callback edited(string);
+    callback accepted;
+    /// Enter was pressed.
+    callback entered;
+    public function take-focus() { input.focus(); input.select-all(); }
+    height: 32px;
+    border-radius: Look.round;
+    border-width: input.has-focus || touch.has-hover ? 1px : 0px;
+    border-color: input.has-focus ? Look.accent : Look.field-hover;
+    background: Look.low;
+    clip: true;
+    touch := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    if input.text == "": Text { x: 12px; text: root.hint; color: Look.ink.with-alpha(0.5); font-size: 13px; }
+    input := TextInput {
+        x: 12px;
+        width: root.width - (root.clearable ? 40px : 24px);
+        height: 100%;
+        single-line: true;
+        vertical-alignment: center;
+        font-size: 13px;
+        color: Look.ink;
+        selection-background-color: Look.accent;
+        selection-foreground-color: white;
+        accessible-label: root.label;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(); root.entered(); self.clear-focus(); }
+        changed has-focus => { if !self.has-focus { root.accepted(); } }
+        key-pressed(event) => {
+            if event.text == Key.Escape { self.clear-focus(); return accept; }
+            reject
+        }
+    }
+    if root.clearable && input.text != "": Rectangle {
+        x: root.width - 26px;
+        width: 22px;
+        Text { text: "\u{e8bb}"; font-family: Look.icons; font-size: 8px; color: cross.has-hover ? Look.ink : Look.soft; }
+        cross := TouchArea { mouse-cursor: pointer; clicked => { input.text = ""; root.edited(""); } }
+    }
+}
+
+/// A number with − and +
+export component Number inherits Rectangle {
+    in property <string> label;
+    in property <int> value;
+    in property <int> lo;
+    in property <int> hi: 100;
+    in property <string> unit: "%";
+    in property <bool> enabled: true;
+    in property <length> space: 8px;
+    callback edited(int);
+    function put(to: int) { if root.enabled && clamp(to, root.lo, root.hi) != root.value { root.edited(clamp(to, root.lo, root.hi)); } }
+    width: 112px + 2 * root.space; height: 30px;
+    accessible-role: spinbox;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.lo;
+    accessible-value-maximum: root.hi;
+    accessible-action-increment => { root.put(root.value + 1); }
+    accessible-action-decrement => { root.put(root.value - 1); }
+    for sign[n] in ["−", "+"]: Rectangle {
+        x: n == 0 ? 0px : root.width - 28px;
+        width: 28px;
+        border-radius: Look.round;
+        background: !root.enabled ? Look.low : hand.pressed ? Look.pressed : hand.has-hover ? Look.highest : Look.high;
+        Text { text: sign; font-size: 16px; color: root.enabled ? Look.ink : Look.disabled; }
+        hand := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { again.interval = 300ms; root.put(root.value + (n == 0 ? -1 : 1)); }
+            }
+        }
+        again := Timer {
+            interval: 300ms;
+            running: hand.pressed;
+            triggered => { self.interval = 60ms; root.put(root.value + (n == 0 ? -1 : 1)); }
+        }
+    }
+    Rectangle {
+        x: 28px + root.space; width: 56px;
+        border-radius: Look.round;
+        background: Look.field;
+        Text { text: root.value + root.unit; font-size: 13px; color: Look.ink; }
+        TouchArea {
+            enabled: root.enabled;
+            scroll-event(event) => { if event.delta-y != 0 { root.put(root.value + (event.delta-y > 0 ? 1 : -1)); return accept; } reject }
+        }
+    }
+}
+
+/// A number that is typed. It counts when Enter is pressed or something else is clicked.
+export component Count inherits Rectangle {
+    in property <string> label;
+    in property <int> value;
+    in property <int> lo;
+    in property <int> hi;
+    in property <int> step: 1;
+    callback edited(int);
+    function put(to: int) {
+        if clamp(to, root.lo, root.hi) != root.value { root.edited(clamp(to, root.lo, root.hi)); }
+        input.text = root.value;
+    }
+    width: 70px; height: 28px;
+    border-radius: Look.round;
+    border-width: input.has-focus ? 1px : 0px;
+    border-color: Look.accent;
+    background: Look.field;
+    changed value => { if !input.has-focus { input.text = root.value; } }
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); input.select-all(); }
+        scroll-event(event) => { if event.delta-y != 0 { root.put(root.value + (event.delta-y > 0 ? root.step : -root.step)); return accept; } reject }
+    }
+    input := TextInput {
+        x: 6px; width: parent.width - 12px; height: 100%;
+        single-line: true;
+        input-type: number;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: 13px;
+        color: Look.ink;
+        selection-background-color: Look.accent;
+        selection-foreground-color: white;
+        accessible-label: root.label;
+        init => { self.text = root.value; }
+        accepted => { self.clear-focus(); }
+        changed has-focus => { if !self.has-focus { root.put(self.text.is-float() ? self.text.to-float() : root.value); } }
+        key-pressed(event) => {
+            if event.text == Key.Escape { self.text = root.value; self.clear-focus(); return accept; }
+            reject
+        }
+    }
+}
+
+/// A closed list. The window opens it, see Menu in windows.slint.
+export component Combo inherits Rectangle {
+    in property <string> label;
+    in property <string> text;
+    in property <bool> open;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 285px; height: 32px;
+    border-radius: Look.round;
+    border-width: root.open ? 1px : 0px;
+    border-color: Look.accent;
+    background: touch.has-hover ? Look.high : Look.low;
+    animate background { duration: Look.glide; }
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    Text { x: 10px; width: root.width - 42px; overflow: elide; text: root.text; font-size: 13px; color: root.enabled ? Look.ink : Look.disabled; }
+    Image { x: root.width - 30px; width: 14px; height: 9px; source: @image-url("chevron.png"); colorize: root.enabled ? Look.soft : Look.disabled; }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// A scroll bar, lying when it is wider than high
+export component Bar inherits Rectangle {
+    in property <length> all;
+    in property <length> seen;
+    in property <length> at;
+    callback moved(length);
+    property <bool> flat: root.width > root.height;
+    property <length> long: root.flat ? root.width : root.height;
+    property <length> grip: max(30px, root.long * (root.seen / root.all));
+    property <length> place: (root.long - root.grip) * (root.at / (root.all - root.seen));
+    Rectangle {
+        x: root.flat ? root.place : 0px;
+        y: root.flat ? 0px : root.place;
+        width: root.flat ? root.grip : 6px;
+        height: root.flat ? 6px : root.grip;
+        border-radius: 3px;
+        background: hand.has-hover || hand.pressed ? Look.accent : Look.highest;
+    }
+    hand := TouchArea {
+        property <length> start;
+        pointer-event(event) => { if event.kind == PointerEventKind.down { self.start = root.at; } }
+        moved => {
+            if self.pressed {
+                root.moved(clamp(self.start + (root.flat ? self.mouse-x - self.pressed-x : self.mouse-y - self.pressed-y) / (root.long - root.grip) * (root.all - root.seen),
+                    0px, root.all - root.seen));
+            }
+        }
+    }
+}
+
+export component EffectList inherits Rectangle {
+    in property <[Row]> rows;
+    in property <int> current;
+    callback choose(int);
+    clip: true;
+    // Only the wheel moves it: dragging would fight with the clicks.
+    view := Flickable {
+        interactive: false;
+        width: 100%; height: 100%;
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            x: 0;
+            width: root.width - 6px;
+            alignment: start;
+            for row in root.rows: Rectangle {
+                property <bool> locked: row.off;
+                height: row.id < 0 ? 39px : 28px;
+                accessible-role: list-item;
+                accessible-label: row.text;
+                accessible-item-selected: row.id == root.current;
+                accessible-action-default => { if row.id >= 0 && !self.locked { root.choose(row.id); } }
+                Rectangle {
+                    y: 1px; height: parent.height - 2px;
+                    border-radius: 9px;
+                    background: row.id < 0 || parent.locked ? Look.high.with-alpha(0) : row.id == root.current ? Look.accent : touch.has-hover ? Look.high : Look.high.with-alpha(0);
+                    animate background { duration: Look.glide; }
+                }
+                Text {
+                    x: 12px;
+                    y: row.id < 0 ? 18px : (parent.height - self.height) / 2;
+                    width: parent.width - 20px;
+                    text: row.text;
+                    overflow: elide;
+                    color: row.id < 0 ? Look.faint : parent.locked ? Look.locked : row.id == root.current ? white : Look.ink;
+                    font-size: row.id < 0 ? 11px : 13px;
+                }
+                touch := TouchArea {
+                    enabled: row.id >= 0 && !parent.locked;
+                    clicked => { root.choose(row.id); }
+                }
+            }
+        }
+    }
+    if view.content-height > root.height: Bar {
+        x: root.width - 6px; y: 4px;
+        width: 6px; height: root.height - 8px;
+        all: view.content-height;
+        seen: root.height;
+        at: -view.content-y;
+        moved(to) => { view.content-y = -to; }
+    }
+    public function top() { view.content-y = 0; }
+}
+
+/// Saturation and brightness in the square, the hue below it
+export component Mixer inherits Rectangle {
+    in-out property <float> hue;
+    in-out property <float> saturation;
+    in-out property <float> bright;
+    out property <color> colour: hsv(root.hue, root.saturation, root.bright);
+    callback edited;
+    property <length> w: root.width - 14px;
+    property <length> h: root.height - 40px;
+    public function show(to: color) {
+        if to.to-hsv().saturation > 0 && to.to-hsv().value > 0 { root.hue = to.to-hsv().hue; }
+        root.saturation = to.to-hsv().saturation;
+        root.bright = to.to-hsv().value;
+    }
+    Rectangle {
+        x: 7px; y: 7px; width: root.w; height: root.h;
+        border-radius: 8px;
+        background: @linear-gradient(90deg, white, hsv(root.hue, 1, 1));
+    }
+    Rectangle {
+        x: 7px; y: 7px; width: root.w; height: root.h;
+        border-radius: 8px;
+        background: @linear-gradient(180deg, #00000000, black);
+    }
+    Rectangle {
+        x: 7px; y: root.h + 22px; width: root.w; height: 10px;
+        border-radius: 5px;
+        background: @linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+    }
+    for n in 2: Rectangle {
+        x: 7px + root.w * (n == 0 ? root.saturation : root.hue / 360) - 8px;
+        y: (n == 0 ? 7px + (1 - root.bright) * root.h : root.h + 27px) - 8px;
+        width: 16px; height: 16px; border-radius: 8px;
+        border-width: 4px; border-color: #34343477;
+        Rectangle { width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: white; }
+    }
+    TouchArea {
+        property <bool> on-hue;
+        mouse-cursor: crosshair;
+        function follow() {
+            if self.on-hue {
+                root.hue = clamp((self.mouse-x - 7px) / root.w, 0, 1) * 359.9;
+            } else {
+                root.saturation = clamp((self.mouse-x - 7px) / root.w, 0, 1);
+                root.bright = 1 - clamp((self.mouse-y - 7px) / root.h, 0, 1);
+            }
+            root.edited();
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down { self.on-hue = self.mouse-y > root.height - 25px; self.follow(); }
+        }
+        moved => { if self.pressed { self.follow(); } }
+    }
+}
+
+/// The keyboard. Everything that is painted is worked out in Rust, here are only the pictures.
+export component Board inherits Rectangle {
+    in property <[Cap]> caps;
+    in property <[color]> lights;
+    in property <[bool]> marks;
+    /// How deep every key is pressed, 0 to 1
+    in property <[float]> presses;
+    /// A second line on the keys
+    in property <[string]> legends;
+    in property <string> note;
+    /// Room for the panel that floats over the lower end
+    in property <length> inset;
+    out property <length> unit: min((root.width - 44px) / 16.4, (root.height - root.inset - (root.inset > 0 ? 32px : 42px)) / 6.27);
+    property <length> free: root.height - root.inset - 6.27 * root.unit - 28px;
+    out property <length> left: (root.width - 16.4 * root.unit) / 2;
+    out property <length> top: 13px + root.free / 2 - min(3px, root.free / 4);
+    in-out property <int> hover: -1;
+    /// The key under a pressed mouse button
+    in property <int> held: -1;
+    /// Chosen keys are filled. Otherwise they keep their colour and get a ring.
+    in property <bool> fill-marks;
+    Case {
+        x: root.left - 13px; y: root.top - 13px;
+        width: 16.4 * root.unit + 26px; height: 6.27 * root.unit + 28px;
+    }
+    for cap[i] in root.caps: Rectangle {
+        /// Without light it has no colour at all.
+        property <color> light: root.lights[i];
+        property <bool> lit: self.light.alpha > 0;
+        property <bool> marked: root.marks[i];
+        property <float> warm: root.hover == i ? 1 : 0;
+        property <float> held: root.held == i ? 1 : 0;
+        property <float> deep: max(root.presses[i], self.held);
+        /// A real cap is a little higher than its base.
+        property <length> rise: clamp(root.unit * 0.05, 2px, 3px);
+        property <color> own: root.fill-marks && self.marked ? Look.key-chosen : self.lit ? self.light : cap.side ? Look.side-key : Look.key;
+        property <color> face: self.own.mix(Look.accent, 1 - 0.13 * self.warm - 0.2 * self.deep);
+        property <color> words: (self.face.red * 0.299 + self.face.green * 0.587 + self.face.blue * 0.114) > 150 ? (Look.light ? #303446 : #111113) : #f5f5f7;
+        property <string> legend: root.unit >= 26px ? root.legends[i] : "";
+        animate warm { duration: Look.glide; }
+        animate held { duration: 150ms; easing: ease-out; }
+        x: root.left + (cap.x + 0.053) * root.unit;
+        y: root.top + (cap.y + 0.053) * root.unit;
+        width: (cap.w - 0.106) * root.unit;
+        height: 0.894 * root.unit;
+        Rectangle {
+            border-radius: root.unit * 0.16;
+            background: Look.light && !lit && !(root.fill-marks && marked) ? #c9cedb : own.darker(Look.light ? 0.22 : 0.55);
+        }
+        top := Rectangle {
+            x: 0; y: rise * 0.8 * deep;
+            width: parent.width; height: parent.height - rise;
+            border-radius: root.unit * 0.16;
+            background: face;
+            // White light on a white cap would not be seen at all.
+            border-width: marked && !root.fill-marks ? 2px : Look.light && lit && min(face.red, face.green, face.blue) > 232 ? 1px : 0px;
+            border-color: !marked ? Look.accent.with-alpha(0.45) : Look.light ? Look.accent : white;
+            Text {
+                y: (parent.height - self.height) / 2 - (legend == "" ? 0px : root.unit * 0.14);
+                text: cap.label;
+                font-size: legend != "" ? max(7px, round(root.unit / 1px * 0.19) * 1px)
+                    : max(9px, round(root.unit / 1px * (cap.label.character-count > 3 ? 0.2 : 0.26)) * 1px);
+                color: words;
+            }
+            if legend != "": Text {
+                y: (parent.height - self.height) / 2 + root.unit * 0.16;
+                text: legend;
+                font-size: max(7px, round(root.unit / 1px * 0.19) * 1px);
+                color: words;
+            }
+        }
+    }
+    if root.note != "": Rectangle {
+        x: root.left - 13px; y: root.top + 6.27 * root.unit / 2 - 21px;
+        width: 16.4 * root.unit + 26px; height: 44px;
+        background: Look.light ? #f3f4f8e6 : #15161bdc;
+        Text { text: root.note; font-size: 15px; color: Look.ink; }
+    }
+}
+
+/// One big key, to show what a key is and does
+export component Keycap inherits Rectangle {
+    in property <string> text;
+    /// A little word over it
+    in property <string> above;
+    in property <color> colour;
+    property <color> shown: root.colour;
+    property <color> words: (self.shown.red * 0.299 + self.shown.green * 0.587 + self.shown.blue * 0.114) > 150 ? (Look.light ? #303446 : #111113) : #f5f5f7;
+    animate shown { duration: Look.glide; }
+    Rectangle { border-radius: 14px; background: root.colour == #ffffff ? #c9cedb : root.shown.darker(Look.light ? 0.22 : 0.55); }
+    Rectangle {
+        x: 0; y: 0;
+        height: parent.height - 4px;
+        border-radius: 14px;
+        background: root.shown;
+        border-width: Look.light ? 1px : 0px;
+        border-color: #303446.with-alpha(0.07);
+        if root.above != "": Text { y: 9px; text: root.above; font-size: 11px; color: root.words.with-alpha(0.65); }
+        Text {
+            x: 6px; y: root.above == "" ? 4px : 14px;
+            width: parent.width - 12px; height: parent.height - 8px - (root.above == "" ? 0px : 10px);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            text: root.text;
+            font-size: root.text.character-count > 9 ? 12px : root.text.character-count > 4 ? 14px : 20px;
+            color: root.words;
+        }
+    }
+}
+
+/// A battery and the charge in it
+export component BatteryBadge inherits Rectangle {
+    in property <string> text;
+    in property <string> status;
+    in property <int> level;
+    in property <bool> charging;
+    callback clicked;
+    height: 30px;
+    width: root.charging ? 50px + words.preferred-width : 84px;
+    border-radius: 9px;
+    background: touch.has-hover ? Look.battery-hover : Look.battery-back;
+    accessible-role: button;
+    accessible-label: @tr("Заряд батареи");
+    accessible-value: root.text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { x: 9.4px; y: 8.4px; width: 23.3px; height: 13.3px; border-radius: 3.6px; border-width: 1.3px; border-color: Look.battery-line; }
+    Rectangle { x: 33.5px; y: 13px; width: 2px; height: 4px; border-radius: 1px; background: Look.battery-line; }
+    if root.level > 0 || root.charging: Rectangle {
+        x: 12px; y: 11px; height: 8px;
+        width: max(1px, 18px * (root.charging ? 1 : root.level / 100));
+        border-radius: 1.5px;
+        background: root.charging ? Look.level-good : root.level <= 10 ? Look.level-low : root.level <= 20 ? Look.level-half : Look.level-good;
+    }
+    if root.charging: Text { x: 14.5px; y: 7.5px; width: 14px; height: 15px; text: "\u{e945}"; font-family: Look.icons; font-size: 11px; color: Look.battery-ink; horizontal-alignment: center; vertical-alignment: center; }
+    words := Text { x: 38px + (root.width - 42px - self.preferred-width) / 2; text: root.text; font-size: 13px; color: Look.battery-ink; }
+    touch := Touch { hint: (@tr("Заряд батареи") + " · ") + root.status; clicked => { root.clicked(); } }
+}

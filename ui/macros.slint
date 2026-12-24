@@ -1,0 +1,534 @@
+import { Look, Cap, Shade, Card, Words, Muted, Section, Title, Gap, Push, Tool, Segments, Field, Count, Combo, Bar, Board, Touch } from "parts.slint";
+import { Entry, Cluster, Menu, Dialog } from "windows.slint";
+
+/// A row of a list: a sign, words and a second line
+export struct Item { sign: string, text: string, note: string }
+
+/// What the page shows about the chosen macro and the keyboard
+export struct Facts {
+    /// Some macro is chosen.
+    any: bool, name: string,
+    /// Its keys, or what is missing
+    keys: string,
+    /// 0: in the keyboard, 1: in the program
+    place: int, repeat: int, count: int, gap: int,
+    /// Bytes in the memory of the keyboard
+    used: int, room: int, hint: string,
+    /// The keyboard was read and is free.
+    ready: bool, working: bool, pending: bool, conflict: bool,
+    recording: bool, playing: bool, can-undo: bool,
+    /// Its steps can not be changed.
+    locked: bool,
+    pauses: bool, filled: bool, note: string,
+}
+
+export global Macros {
+    in property <[Item]> items;
+    in property <int> current;
+    in property <Facts> facts;
+    in property <[Item]> steps;
+    in-out property <int> step;
+    /// 0: the steps, 1: the keys
+    in-out property <int> view;
+    in-out property <int> layer: 1;
+    /// 0: as recorded, 1: all the same, 2: none
+    in-out property <int> pauses;
+    in-out property <int> long: 50;
+    in property <[color]> lights;
+    in property <[string]> legends;
+    in property <[bool]> marks;
+
+    out property <[string]> repeat-names: [@tr("Один раз"), @tr("Несколько раз"), @tr("Пока держу клавишу"), @tr("Включить / выключить")];
+    out property <[string]> pause-names: [@tr("Паузы как при записи"), @tr("Одинаковые паузы"), @tr("Без пауз")];
+    in property <[string]> button-names;
+    /// All keys a macro can press, by their groups
+    in property <[Entry]> group-menu;
+    in property <[Cluster]> groups;
+    /// What can be made of the chosen key step
+    in property <[Entry]> key-menu;
+
+    /// "": none
+    in-out property <string> menu;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    /// The menu is about the chosen step, not about a new one.
+    in-out property <bool> replaces;
+    /// 1: a pause, 2: a text, 3: the wheel, 4: a page
+    in-out property <int> asking;
+    in-out property <string> answer;
+
+    callback choose(int);
+    callback create;
+    callback remove;
+    callback rename(string);
+    callback set-place(int);
+    callback set-repeat(int);
+    callback set-count(int);
+    callback set-gap(int);
+    callback show-view(int);
+    callback show-layer(int);
+    callback pick-key(int);
+    callback choose-step(int);
+    callback carry(int, int);
+    callback dropped;
+    callback edit-step;
+    callback double-step;
+    callback remove-step;
+    callback undo;
+    callback record(bool);
+    /// The menus with the keys shall be up to date.
+    callback offer;
+    callback put-key(int, int);
+    callback change-key(int);
+    callback put-mouse(int, int);
+    callback choose-program;
+    callback answered(int, string);
+    callback level-pauses;
+    callback play;
+    callback commit(bool);
+    callback take;
+    callback read;
+
+    public function open(which: string, x: length, y: length) {
+        self.menu-x = x;
+        self.menu-y = y;
+        self.menu = which;
+    }
+    public function ask(what: int, start: string) {
+        self.answer = start;
+        self.asking = what;
+    }
+}
+
+/// A list that scrolls. movable: a row can be dragged to another place.
+component Rows inherits Rectangle {
+    in property <[Item]> rows;
+    in property <int> current;
+    in property <length> step: 32px;
+    in property <bool> movable;
+    in property <bool> enabled: true;
+    callback choose(int);
+    callback carry(int, int);
+    callback dropped;
+    callback opened;
+    property <length> all: root.rows.length * root.step;
+    function reveal() {
+        if root.height > 0 && root.current >= 0 {
+            view.content-y = clamp(view.content-y, min(0px, root.height - (root.current + 1) * root.step), -root.current * root.step);
+        }
+        view.content-y = clamp(view.content-y, min(0px, root.height - root.all), 0px);
+    }
+    vertical-stretch: 1;
+    min-height: 60px;
+    clip: true;
+    changed current => { root.reveal(); }
+    changed all => { root.reveal(); }
+    view := Flickable {
+        interactive: false;
+        width: 100%; height: 100%;
+        content-height: max(root.height, root.all);
+        for row[i] in root.rows: Rectangle {
+            property <bool> on: i == root.current;
+            x: 0; y: i * root.step + 1px;
+            width: view.width - (root.all > root.height ? 10px : 0px); height: root.step - 2px;
+            border-radius: Look.round;
+            background: self.on ? (root.enabled ? Look.accent : Look.tinge) : hand.over == i && root.enabled ? Look.high : Look.high.with-alpha(0);
+            animate background { duration: Look.glide; }
+            accessible-role: list-item;
+            accessible-label: row.text;
+            accessible-item-selected: self.on;
+            accessible-action-default => { if root.enabled { root.choose(i); } }
+            Text {
+                x: 10px; width: 16px;
+                text: row.sign;
+                font-family: Look.icons;
+                font-size: 14px;
+                color: parent.on && root.enabled ? white : Look.soft;
+            }
+            Text {
+                x: 36px; width: parent.width - 44px;
+                y: row.note == "" ? (parent.height - self.height) / 2 : parent.height / 2 - self.height + 1px;
+                text: row.text;
+                font-size: 13px;
+                overflow: elide;
+                color: parent.on && root.enabled ? white : Look.ink;
+            }
+            if row.note != "": Text {
+                x: 36px; y: parent.height / 2 + 1px; width: parent.width - 44px;
+                text: row.note;
+                font-size: 11px;
+                overflow: elide;
+                color: on && root.enabled ? #ffffffcc : Look.soft;
+            }
+        }
+        hand := TouchArea {
+            property <int> over: self.has-hover && self.mouse-y >= 0 && self.mouse-y < root.all ? floor(self.mouse-y / root.step) : -1;
+            property <bool> moving;
+            property <int> grip: -1;
+            width: view.width - 10px; height: view.content-height;
+            enabled: root.enabled;
+            mouse-cursor: self.moving ? grabbing : default;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    self.grip = self.over;
+                    if self.over >= 0 { root.choose(self.over); }
+                }
+                if event.button == PointerEventButton.left && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    if self.moving { root.dropped(); }
+                    self.moving = false;
+                    self.grip = -1;
+                }
+            }
+            double-clicked => { root.opened(); }
+            moved => {
+                if self.pressed && root.movable && self.grip >= 0 {
+                    if abs(self.mouse-y - self.pressed-y) >= 10px { self.moving = true; }
+                    if self.moving && clamp(floor(self.mouse-y / root.step), 0, root.rows.length - 1) != root.current {
+                        root.carry(root.current, clamp(floor(self.mouse-y / root.step), 0, root.rows.length - 1));
+                    }
+                }
+            }
+        }
+    }
+    if root.all > root.height: Bar {
+        x: root.width - 6px; y: 2px;
+        width: 6px; height: root.height - 4px;
+        all: root.all;
+        seen: root.height;
+        at: -view.content-y;
+        moved(to) => { view.content-y = -to; }
+    }
+}
+
+component Panel inherits Rectangle {
+    Shade { width: 100%; height: 100%; }
+    Card { width: 100%; height: 100%; }
+    VerticalLayout {
+        width: 100%; height: 100%;
+        padding: 11px;
+        spacing: 6px;
+        @children
+    }
+}
+
+export component MacroPage inherits Rectangle {
+    in property <[Cap]> caps;
+    in property <[float]> presses;
+    pure callback key-at(float, float) -> int;
+    property <Facts> f: Macros.facts;
+    pad := FocusScope {
+        x: 0; y: 0; width: 0px; height: 0px;
+        key-pressed(event) => {
+            if event.modifiers.control && (event.text == "z" || event.text == "я") { Macros.undo(); return accept; }
+            if event.modifiers.control && (event.text == "s" || event.text == "ы" || event.text == Key.Return) { Macros.commit(false); return accept; }
+            if event.text == Key.Delete { if Macros.view == 0 { Macros.remove-step(); } return accept; }
+            reject
+        }
+        init => { self.focus(); }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 34px;
+            spacing: 7px;
+            Title { text: @tr("Макросы"); }
+            Gap { }
+            VerticalLayout { alignment: center; Push { kind: "text"; text: @tr("Обновить"); clicked => { Macros.read(); } } }
+            Push { kind: "primary"; text: @tr("Записать в клавиатуру"); enabled: root.f.pending; clicked => { Macros.commit(false); } }
+        }
+        if root.f.conflict: Rectangle {
+            height: 46px;
+            border-radius: 14px;
+            background: Look.tinge;
+            HorizontalLayout {
+                padding: 8px; padding-left: 14px;
+                spacing: 8px;
+                Words { text: @tr("Макросы в клавиатуре отличаются от копии на этом ПК"); overflow: elide; horizontal-stretch: 1; }
+                Push { text: @tr("Записать мои"); clicked => { Macros.commit(true); } }
+                Push { text: @tr("Взять из клавиатуры"); clicked => { Macros.take(); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            vertical-stretch: 1;
+            Panel {
+                width: 222px;
+                Rows {
+                    rows: Macros.items; current: Macros.current; step: 46px;
+                    enabled: !root.f.recording;
+                    choose(i) => { pad.focus(); Macros.choose(i); }
+                }
+                Push { kind: "tonal"; text: @tr("Новый макрос"); enabled: !root.f.recording; clicked => { pad.focus(); Macros.create(); } }
+                Muted { height: 17px; text: (@tr("Память клавиатуры") + "   ") + root.f.used + " / " + root.f.room; }
+                Rectangle {
+                    height: 5px;
+                    border-radius: 2.5px;
+                    background: Look.highest;
+                    clip: true;
+                    Rectangle { x: 0; width: parent.width * clamp(root.f.used / max(1, root.f.room), 0, 1); border-radius: 2.5px; background: Look.accent; animate width { duration: 180ms; } }
+                }
+            }
+            if !root.f.any: Panel {
+                horizontal-stretch: 1;
+                Rectangle { vertical-stretch: 1; }
+                Title { horizontal-alignment: center; text: @tr("Макрос нажимает клавиши за тебя"); }
+                Muted { horizontal-alignment: center; font-size: 13px; text: @tr("Сочетания, текст, щелчки мыши, запуск программ. Одной клавишей."); }
+                HorizontalLayout { alignment: center; padding-top: 8px; Push { kind: "primary"; text: @tr("Создать макрос"); clicked => { Macros.create(); } } }
+                Rectangle { vertical-stretch: 1; }
+            }
+            if root.f.any: Panel {
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        name := Field {
+                            property <string> given: root.f.name;
+                            label: @tr("Название макроса");
+                            init => { self.text = root.f.name; }
+                            changed given => { if !self.has-focus { self.text = root.f.name; } }
+                            accepted => { Macros.rename(self.text); self.text = root.f.name; }
+                        }
+                    }
+                    Segments { options: [@tr("В клавиатуре"), @tr("Через программу")]; value: root.f.place; enabled: !root.f.recording; chosen(i) => { pad.focus(); Macros.set-place(i); } }
+                }
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 6px;
+                    Segments { options: [@tr("Шаги"), @tr("Клавиша")]; value: Macros.view; enabled: !root.f.recording; chosen(i) => { pad.focus(); Macros.show-view(i); } }
+                    Muted { text: root.f.keys; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                    for tool[n] in [
+                        { sign: "\u{e7a7}", hint: @tr("Отменить   Ctrl+Z") }, { sign: "\u{e70f}", hint: @tr("Изменить шаг") },
+                        { sign: "\u{e8c8}", hint: @tr("Дублировать шаг") }, { sign: "\u{e74d}", hint: @tr("Удалить шаг   Delete") },
+                    ]: VerticalLayout {
+                        alignment: center;
+                        width: n == 0 || Macros.view == 0 ? 30px : 0px;
+                        if n == 0 || Macros.view == 0: Tool {
+                            width: 30px; height: 26px;
+                            sign: tool.sign; hint: tool.hint;
+                            enabled: !root.f.recording && (n == 0 ? root.f.can-undo : Macros.steps.length > 0 && (n == 1 || !root.f.locked));
+                            clicked => {
+                                if n == 0 { Macros.undo(); }
+                                if n == 1 { Macros.menu-x = self.absolute-position.x; Macros.menu-y = self.absolute-position.y + 28px; Macros.edit-step(); }
+                                if n == 2 { Macros.double-step(); }
+                                if n == 3 { Macros.remove-step(); }
+                            }
+                        }
+                    }
+                }
+                if Macros.view == 0: Rows {
+                    rows: Macros.steps; current: Macros.step;
+                    movable: !root.f.locked;
+                    enabled: !root.f.recording;
+                    choose(i) => { pad.focus(); Macros.choose-step(i); }
+                    carry(from, to) => { Macros.carry(from, to); }
+                    dropped => { Macros.dropped(); }
+                    opened => { Macros.menu-x = self.absolute-position.x + 36px; Macros.menu-y = self.absolute-position.y + 40px; Macros.edit-step(); }
+                }
+                if Macros.view == 0: HorizontalLayout {
+                    height: 32px;
+                    spacing: 6px;
+                    alignment: start;
+                    Push { kind: "tonal"; text: root.f.recording ? @tr("Остановить запись") : @tr("Записать нажатия"); enabled: !root.f.locked; clicked => { pad.focus(); Macros.record(false); } }
+                    for word[n] in [@tr("Клавиша"), @tr("Пауза"), @tr("Текст"), @tr("Мышь"), @tr("Программа или сайт")]: VerticalLayout {
+                        alignment: center;
+                        adder := Push {
+                            kind: "small"; text: word;
+                            enabled: !root.f.recording && !root.f.locked;
+                            clicked => {
+                                pad.focus();
+                                Macros.replaces = false;
+                                if n == 0 { Macros.offer(); }
+                                if n == 0 || n == 3 || n == 4 { Macros.open(n == 0 ? "key" : n == 3 ? "mouse" : "run", self.absolute-position.x, self.absolute-position.y - (n == 4 ? 86px : 0px)); }
+                                if n == 1 { Macros.ask(1, Macros.long); }
+                                if n == 2 { Macros.ask(2, ""); }
+                            }
+                        }
+                    }
+                }
+                if Macros.view == 1: HorizontalLayout {
+                    height: 34px;
+                    spacing: 10px;
+                    Segments { options: [@tr("Основной слой"), @tr("Слой Fn")]; value: Macros.layer; chosen(i) => { pad.focus(); Macros.show-layer(i); } }
+                    Muted { text: @tr("Щёлкни клавишу, которая запустит макрос. Ещё раз, чтобы убрать."); wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; }
+                }
+                if Macros.view == 1: plan := Board {
+                    vertical-stretch: 1;
+                    min-height: 100px;
+                    caps: root.caps; lights: Macros.lights; marks: Macros.marks; legends: Macros.legends; presses: root.presses;
+                    fill-marks: true;
+                    note: root.f.note;
+                    hover: spot.over;
+                    held: spot.pressed ? spot.over : -1;
+                    spot := TouchArea {
+                        property <int> over: self.has-hover && root.f.ready ? root.key-at((self.mouse-x - plan.left) / plan.unit, (self.mouse-y - plan.top) / plan.unit) : -1;
+                        pointer-event(event) => {
+                            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                                pad.focus();
+                                if self.over >= 0 { Macros.pick-key(self.over); }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.f.any && Macros.view == 0: Panel {
+                width: 240px;
+                Section { height: 15px; text: @tr("ПОВТОР"); }
+                repeats := Combo {
+                    width: 218px;
+                    label: @tr("Повтор макроса"); text: Macros.repeat-names[root.f.repeat];
+                    open: Macros.menu == "repeat"; enabled: !root.f.recording;
+                    clicked => { Macros.open("repeat", self.absolute-position.x, self.absolute-position.y + 34px); }
+                }
+                if root.f.repeat == 1: HorizontalLayout {
+                    height: 28px;
+                    Words { text: @tr("Сколько раз"); horizontal-stretch: 1; }
+                    Count { label: @tr("Сколько раз"); value: root.f.count; lo: 2; hi: 999; edited(n) => { Macros.set-count(n); } }
+                }
+                if root.f.repeat != 0: HorizontalLayout {
+                    height: 28px;
+                    Words { text: @tr("Промежуток, мс"); horizontal-stretch: 1; }
+                    Count { label: @tr("Промежуток, мс"); value: root.f.gap; lo: 10; hi: 60000; step: 10; edited(n) => { Macros.set-gap(n); } }
+                }
+                Rectangle { height: 2px; }
+                Section { height: 15px; text: @tr("ПАУЗЫ"); }
+                Combo {
+                    width: 218px;
+                    label: @tr("Паузы"); text: Macros.pause-names[Macros.pauses];
+                    open: Macros.menu == "pauses";
+                    clicked => { Macros.open("pauses", self.absolute-position.x, self.absolute-position.y + 34px); }
+                }
+                if Macros.pauses == 1: HorizontalLayout {
+                    height: 28px;
+                    Words { text: @tr("Длина, мс"); horizontal-stretch: 1; }
+                    Count { label: @tr("Длина, мс"); value: Macros.long; lo: 1; hi: 60000; step: 10; edited(n) => { Macros.long = n; } }
+                }
+                if Macros.pauses != 0: Push { text: @tr("Применить к шагам"); enabled: !root.f.recording && root.f.pauses && !root.f.locked; clicked => { Macros.level-pauses(); } }
+                Rectangle { vertical-stretch: 1; }
+                Push { kind: "tonal"; text: root.f.playing ? @tr("Остановить") : @tr("Проверить"); enabled: !root.f.recording && root.f.filled; clicked => { Macros.play(); } }
+                Push { kind: "danger"; text: @tr("Удалить макрос"); enabled: !root.f.recording && !root.f.working; clicked => { Macros.remove(); } }
+            }
+        }
+        Muted { text: root.f.hint; wrap: word-wrap; }
+    }
+}
+
+/// The menus and questions of the page, over the whole window
+export component MacroWindows inherits Rectangle {
+    property <int> sub: -1;
+    property <length> sub-x;
+    property <length> sub-y;
+    function done() { Macros.menu = ""; root.sub = -1; }
+    if Macros.menu != "": Menu {
+        x-wanted: Macros.menu-x; y-wanted: Macros.menu-y;
+        least: Macros.menu == "repeat" || Macros.menu == "pauses" ? 218px : 0px;
+        current: Macros.menu == "repeat" ? Macros.facts.repeat : Macros.menu == "pauses" ? Macros.pauses : -1;
+        entries: Macros.menu == "repeat" ? [{ text: Macros.repeat-names[0] }, { text: Macros.repeat-names[1] }, { text: Macros.repeat-names[2] }, { text: Macros.repeat-names[3] }]
+            : Macros.menu == "pauses" ? [{ text: Macros.pause-names[0] }, { text: Macros.pause-names[1] }, { text: Macros.pause-names[2] }]
+            : Macros.menu == "run" ? [{ text: @tr("Выбрать программу…") }, { text: @tr("Адрес сайта…") }]
+            : Macros.menu == "change" ? Macros.key-menu
+            : Macros.menu == "mouse" ? [
+                { text: Macros.button-names[0] }, { text: Macros.button-names[1] }, { text: Macros.button-names[2] }, { text: Macros.button-names[3] }, { text: Macros.button-names[4] },
+                { text: @tr("Держать"), more: true }, { text: @tr("Отпустить"), more: true }, { text: @tr("Колесо ↑"), line: true }, { text: @tr("Колесо ↓") },
+            ] : Macros.group-menu;
+        closed => { root.done(); }
+        over(i, x, y) => {
+            root.sub-x = x - 4px;
+            root.sub-y = y - 7px;
+            root.sub = (Macros.menu == "key" && Macros.group-menu[i].more) || (Macros.menu == "mouse" && (i == 5 || i == 6)) ? i : -1;
+        }
+        chosen(i) => {
+            let which = Macros.menu;
+            root.done();
+            if which == "repeat" { Macros.set-repeat(i); }
+            if which == "pauses" { Macros.pauses = i; }
+            if which == "run" { if i == 0 { Macros.choose-program(); } else { Macros.ask(4, Macros.replaces && Macros.answer != "" ? Macros.answer : "https://"); } }
+            if which == "mouse" { Macros.put-mouse(i < 5 ? i : i == 7 ? 1 : -1, i < 5 ? 0 : 3); }
+            if which == "key" { Macros.record(true); }
+            if which == "change" {
+                if i == Macros.key-menu.length - 1 { Macros.replaces = true; Macros.menu = "key"; } else { Macros.change-key(i); }
+            }
+        }
+    }
+    if Macros.menu != "" && root.sub >= 0: Menu {
+        second: true;
+        x-wanted: root.sub-x; y-wanted: root.sub-y;
+        entries: Macros.menu == "key" ? Macros.groups[root.sub].entries
+            : [{ text: Macros.button-names[0] }, { text: Macros.button-names[1] }, { text: Macros.button-names[2] }, { text: Macros.button-names[3] }, { text: Macros.button-names[4] }];
+        chosen(i) => {
+            let which = Macros.menu;
+            let line = root.sub;
+            root.done();
+            if which == "key" { Macros.put-key(line, i); }
+            if which == "mouse" { Macros.put-mouse(i, line - 4); }
+        }
+    }
+    if Macros.asking > 0: Dialog {
+        heading: ["", @tr("Пауза"), @tr("Текст"), @tr("Мышь"), @tr("Сайт")][Macros.asking];
+        wide: Macros.asking == 2 ? 460px : 380px;
+        closed => { Macros.asking = 0; }
+        function done() {
+            let what = Macros.asking;
+            Macros.asking = 0;
+            Macros.answered(what, what == 2 ? words.text : line.text);
+        }
+        Muted { text: ["", @tr("Сколько миллисекунд ждать"), @tr("Что напечатать"), @tr("Шагов колеса, вниз с минусом"), @tr("Адрес страницы")][Macros.asking]; }
+        line := Field {
+            property <bool> ready;
+            visible: Macros.asking != 2;
+            height: self.visible ? 32px : 0px;
+            label: @tr("Ответ");
+            init => { self.text = Macros.answer; if Macros.asking != 2 { self.take-focus(); } self.ready = true; }
+            entered => { done(); }
+        }
+        Rectangle {
+            visible: Macros.asking == 2;
+            height: self.visible ? 160px : 0px;
+            border-radius: Look.round;
+            border-width: words.has-focus ? 1px : 0px;
+            border-color: Look.accent;
+            background: Look.low;
+            clip: true;
+            TouchArea { mouse-cursor: MouseCursor.text; clicked => { words.focus(); } }
+            sheet := Flickable {
+                x: 12px; y: 8px;
+                width: parent.width - 28px; height: parent.height - 16px;
+                interactive: false;
+                content-height: max(self.height, words.preferred-height);
+                words := TextInput {
+                    width: sheet.width; height: sheet.content-height;
+                    single-line: false;
+                    wrap: word-wrap;
+                    font-size: 13px;
+                    color: Look.ink;
+                    selection-background-color: Look.accent;
+                    selection-foreground-color: white;
+                    accessible-label: @tr("Что напечатать");
+                    init => { if Macros.asking == 2 { self.text = Macros.answer; self.focus(); } }
+                    cursor-position-changed(at) => { sheet.content-y = clamp(sheet.content-y, sheet.height - at.y - 20px, -at.y); }
+                    key-pressed(event) => {
+                        if event.modifiers.control && event.text == Key.Return { done(); return accept; }
+                        if event.text == Key.Escape { Macros.asking = 0; return accept; }
+                        reject
+                    }
+                }
+            }
+            if sheet.content-height > sheet.height: Bar {
+                x: parent.width - 9px; y: 6px;
+                width: 6px; height: parent.height - 12px;
+                all: sheet.content-height;
+                seen: sheet.height;
+                at: -sheet.content-y;
+                moved(to) => { sheet.content-y = -to; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Gap { }
+            Push { height: 34px; text: @tr("Отмена"); clicked => { Macros.asking = 0; } }
+            Push { kind: "primary"; text: @tr("ОК"); clicked => { done(); } }
+        }
+    }
+}

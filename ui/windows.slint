@@ -1,0 +1,117 @@
+import { Look, Bar, Card, Title } from "parts.slint";
+
+/// A line of a menu. line: a line above it, mark 1: can be ticked, 2: is ticked, off: only to
+/// read, more: opens another menu beside it
+export struct Entry { text: string, line: bool, mark: int, stops: [color], off: bool, more: bool }
+export struct Cluster { entries: [Entry] }
+
+export component Menu inherits Rectangle {
+    in property <[Entry]> entries;
+    in property <length> x-wanted;
+    in property <length> y-wanted;
+    in property <length> least;
+    /// Higher than this it scrolls.
+    in property <length> most: 100000px;
+    /// The line that is chosen now
+    in property <int> current: -1;
+    /// Room for little pictures in every line
+    in property <bool> pictures;
+    /// It lies beside another menu, which goes on listening to the mouse.
+    in property <bool> second;
+    callback chosen(int);
+    callback closed;
+    /// The mouse is over a line: its number, the right edge of the menu and the upper one of the line.
+    callback over(int, length, length);
+    if !root.second: TouchArea { clicked => { root.closed(); } scroll-event(e) => { accept } }
+    box := Rectangle {
+        x: clamp(root.x-wanted, 6px, root.width - self.width - 6px);
+        y: clamp(root.y-wanted, 6px, root.height - self.height - 6px);
+        width: max(root.least, column.preferred-width);
+        height: min(root.most, root.height - 12px, column.preferred-height);
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Look.line;
+        background: Look.light ? Look.card : Look.high;
+        TouchArea { }
+        view := Flickable {
+            property <bool> taller: column.preferred-height > min(root.most, root.height - 12px);
+            interactive: false;
+            width: 100%; height: 100%;
+            content-width: self.width;
+            content-height: column.preferred-height;
+            init => { if self.taller && root.current > 0 { self.content-y = -clamp(root.current * 34px + 24px - box.height / 2, 0px, column.preferred-height - box.height); } }
+            column := VerticalLayout {
+                x: 0; y: 0;
+                width: view.width;
+                padding: 7px;
+                padding-right: root.most < 1000px ? 15px : 7px;
+                for entry[i] in root.entries: VerticalLayout {
+                    if entry.line: Rectangle {
+                        height: 9px;
+                        Rectangle { x: 8px; width: parent.width - 16px; height: 1px; background: Look.line; }
+                    }
+                    line := Rectangle {
+                        property <bool> lit: over.has-hover && !entry.off;
+                        height: 34px;
+                        min-width: words.preferred-width + words.x + (entry.more ? 34px : 18px);
+                        border-radius: Look.round - 2px;
+                        background: self.lit ? Look.accent : i == root.current ? Look.tinge : transparent;
+                        if entry.mark == 2: Text { x: 9px; text: "\u{e73e}"; font-family: Look.icons; font-size: 11px; color: line.lit ? white : Look.ink; }
+                        if entry.more: Text { x: parent.width - 20px; text: "\u{e76c}"; font-family: Look.icons; font-size: 11px; color: line.lit ? white : Look.ink; }
+                        if entry.stops.length > 0: Rectangle {
+                            x: entry.mark > 0 ? 28px : 12px;
+                            width: 16px; height: 16px; border-radius: 5px;
+                            clip: true;
+                            for stop[k] in entry.stops: Rectangle {
+                                x: round(k * 16 / entry.stops.length) * 1px;
+                                width: round((k + 1) * 16 / entry.stops.length) * 1px - self.x;
+                                background: stop;
+                            }
+                        }
+                        words := Text {
+                            x: (entry.mark > 0 ? 28px : root.pictures ? 12px : 18px) + (root.pictures || entry.stops.length > 0 ? 24px : 0px);
+                            text: entry.text;
+                            font-size: 13px;
+                            color: line.lit ? white : Look.ink;
+                        }
+                        over := TouchArea {
+                            clicked => { if entry.more { root.over(i, box.x + box.width, box.y + line.absolute-position.y - box.absolute-position.y); } else if !entry.off { root.chosen(i); } }
+                            changed has-hover => { if self.has-hover { root.over(i, box.x + box.width, box.y + line.absolute-position.y - box.absolute-position.y); } }
+                        }
+                        accessible-role: button;
+                        accessible-label: entry.text;
+                        accessible-action-default => { over.clicked(); }
+                    }
+                }
+            }
+        }
+        if view.taller: Bar {
+            x: parent.width - 9px; y: 8px;
+            width: 6px; height: parent.height - 16px;
+            all: view.content-height;
+            seen: parent.height;
+            at: -view.content-y;
+            moved(to) => { view.content-y = -to; }
+        }
+    }
+}
+
+/// A window over the page with a title. A click beside it closes it.
+export component Dialog inherits Rectangle {
+    in property <string> heading;
+    in property <length> wide: 380px;
+    callback closed;
+    background: #00000066;
+    TouchArea { clicked => { root.closed(); } scroll-event(e) => { accept } }
+    Card {
+        width: root.wide;
+        height: column.preferred-height;
+        TouchArea { }
+        column := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Title { text: root.heading; font-size: 16px; }
+            @children
+        }
+    }
+}

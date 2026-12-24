@@ -1,0 +1,1633 @@
+import { Look, Cap, Row, Slider, Choice, Toggle, Rule, Profile, Seed, Stratum, Place, Tool, Thumb, LayerList, Shade, Card, Words, Muted, Section, Title, Line, Gap, Hint, Push, Touch, Glyph, Frame, Tab, Segments, Slide, Switch, Field, Number, Combo, EffectList, Bar, Mixer, Board, BatteryBadge, Keycap } from "parts.slint";
+export { Cap, Row, Slider, Choice, Toggle, Profile, Seed, Stratum, Place, Look as Theme, Rule }
+export { Tray, TrayMenu, TrayLine } from "tray.slint";
+import { Entry, Cluster, Menu, Dialog } from "windows.slint";
+import { Macros, Item, Facts, MacroPage, MacroWindows } from "macros.slint";
+import { Binds, Bind, ShortcutPage, ShortcutWindows } from "shortcuts.slint";
+import { Updates, UpdateSection } from "updates.slint";
+import { Machine, FirmwareSection, DeviceSection, Assistant } from "device.slint";
+export { Entry, Cluster, Macros, Item, Facts, Binds, Bind, Machine, Updates }
+
+/// The battery settings
+export struct Energy {
+    indicator: bool, tray: bool, charging: bool, interval: int,
+    alerts: bool, mark1: int, mark2: int, mark3: int,
+    save: bool, threshold: int, limit: int,
+    rest: bool, rest-after: int,
+}
+
+/// What a key can do. on: the chosen key does it
+export struct Action { text: string, on: bool }
+
+component Page inherits Rectangle {
+    property <float> fade: 0.45;
+    opacity: root.fade;
+    animate fade { duration: 145ms; }
+    init => { root.fade = 1; }
+}
+
+/// One line of the settings: words on the left, something on the right
+component Setting inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 8px;
+    Words { text: root.text; horizontal-stretch: 1; }
+    @children
+}
+
+export component App inherits Window {
+    in property <string> heading;
+    title: root.heading;
+    icon: @image-url("logo.png");
+    background: Look.back;
+    no-frame: true;
+    resize-border-width: root.wide ? 0px : 6px;
+    default-font-family: "Nunito ExtraBlack";
+    default-font-size: 13px;
+    preferred-width: 1240px;
+    preferred-height: 744px;
+    min-width: 980px;
+    min-height: 630px;
+
+    in property <string> program-version;
+    in property <[Cap]> caps;
+    in property <[color]> lights;
+    in property <[float]> presses;
+
+    /// It answers. Online: it can also show what this program draws.
+    in property <bool> linked;
+    in property <bool> online;
+    /// "USB", "2,4 ГГц" or why there is none
+    in property <string> port;
+    in property <int> version;
+    /// In the header, and with what the charger does
+    in property <string> battery;
+    in property <string> battery-status;
+    in property <int> battery-level;
+    in property <bool> battery-charging;
+    /// The line at the lower edge
+    in property <string> status;
+    in property <string> board-note;
+    in property <bool> playing;
+    in-out property <bool> wanted;
+
+    in property <[Row]> rows;
+    in property <int> current;
+    /// An effect of the keyboard itself is chosen.
+    in property <bool> stock;
+    /// The constructor is chosen, and its layers stand in the place of the list.
+    in property <bool> mixing;
+    in-out property <bool> building;
+    in property <[Stratum]> layers;
+    in property <int> layer;
+    in property <string> layer-effect;
+    in property <int> layer-effect-number;
+    in property <[Entry]> effect-menu;
+    in property <[Cluster]> effect-groups;
+    in property <[Entry]> group-menu;
+    /// All, WASD, arrows, F keys, digits, its own
+    in property <int> zone;
+    in property <int> zone-count;
+    in property <int> blend;
+    in property <int> opacity-of-layer;
+    in property <[bool]> layer-marks;
+    in property <bool> can-step-back;
+    in property <bool> can-step-forward;
+    in property <[Entry]> mix-menu;
+    in property <[Entry]> own-mixes;
+    /// The ready mixes, moving, while their window is open
+    in-out property <bool> gallery;
+    in property <[Profile]> ready-mixes;
+    /// The window of the mixes in the keyboard
+    in-out property <bool> storage;
+    in property <[Place]> places;
+    in property <bool> places-known;
+    in property <string> storage-note;
+    in-out property <bool> naming-mix;
+    /// There are settings below the keyboard.
+    property <bool> custom: !root.stock && (!root.mixing || (root.building && root.layers.length > 0));
+    property <bool> nothing: root.mixing && root.layers.length == 0;
+    in property <string> name;
+    in property <string> about;
+    in property <int> firmware;
+    in property <[Slider]> slides;
+    in property <[Choice]> choices;
+    in property <[Toggle]> toggles;
+    in property <[color]> stops;
+    /// This effect has one colour only.
+    in property <bool> single;
+    in property <[Entry]> palette-menu;
+    in property <[Entry]> delete-menu;
+    /// The light of the keyboard: brightness 0 to 9, speed 0 to 4, colour 0 to 255
+    in-out property <int> level: 7;
+    in-out property <int> speed: 2;
+    in-out property <int> hue;
+    in-out property <int> saturation: 255;
+    /// The keyboard is there and knows this effect.
+    out property <bool> fits: root.online && root.version >= root.firmware;
+
+    /// 0: animations, 1: colouring, 2: keys, 3: macros, 4: shortcuts, 5: settings, 6: help
+    in-out property <int> page;
+    property <int> before;
+    property <int> zone-hover: -1;
+    in property <[color]> paints;
+    in property <[bool]> marks;
+    in property <int> marked;
+    in property <[color]> inks;
+    in property <[color]> ready-inks;
+    in property <int> ink;
+    in-out property <int> tool;
+    in-out property <int> dimming: 100;
+    in-out property <bool> live;
+    in-out property <bool> bring-back;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <[Profile]> profiles;
+    in-out property <float> ink-hue;
+    in-out property <float> ink-saturation;
+    in-out property <float> ink-bright;
+    in-out property <string> ink-code;
+    in-out property <bool> naming;
+
+    // -- the keys and what they do
+    in property <[color]> key-lights;
+    in property <[string]> key-legends;
+    in property <[bool]> key-marks;
+    /// 1: together with Fn
+    in property <int> key-layer;
+    in property <string> key-title;
+    /// The chosen key, what it does, the colour of that and what is special about it
+    in property <string> key-from;
+    in property <string> key-to;
+    in property <color> key-role;
+    in property <string> key-state;
+    /// The chosen key can not be changed now.
+    in property <bool> key-locked;
+    in property <bool> keys-busy;
+    in property <bool> can-undo-keys;
+    in property <bool> capturing;
+    in property <[string]> action-groups;
+    /// -1: found by a search
+    in-out property <int> action-group;
+    in property <[Action]> actions;
+    /// Keys that are held together with the action, as bits
+    in-out property <int> held;
+    in property <[string]> import-lines;
+    pure callback key-at(float, float) -> int;
+    callback visited(int);
+    callback set-key-layer(int);
+    callback pick-key(int);
+    callback read-keys;
+    callback undo-keys;
+    callback restore-keys;
+    callback capture;
+    callback usual-key;
+    callback find-actions(string);
+    callback take-action(int);
+    callback import-layout;
+    callback export-layout;
+    callback stop-macros;
+    /// Macros of the program wait for their keys.
+    in-out property <bool> macros-wait;
+    callback import-macros;
+    callback import-shortcuts();
+    callback export-shortcuts();
+    callback export-macros;
+    changed page => { root.visited(root.page); }
+
+    /// The window fills the screen.
+    in property <bool> wide;
+    callback shrink;
+    callback widen;
+    /// 0: dark, 1: light, 2: as in Windows
+    in property <int> look;
+    in property <[Seed]> seeds;
+    in property <color> own-accent;
+    /// The accent follows the colouring.
+    in property <bool> accent-follows;
+    /// 0: never, 1: with the window, 2: in the tray
+    in property <int> startup;
+    in-out property <int> section;
+    in-out property <Energy> energy;
+    in property <bool> can-rest;
+    in property <[Rule]> rules;
+    in property <[Row]> looks;
+    /// The program that gets a profile
+    in-out property <string> choosing;
+    /// A question: 1: reset the program, 2: remove a profile, 3: replace a profile, 4: replace a
+    /// mix, 5: remove a mix, 6: replace one in the keyboard, 7: keep only some of the layers
+    in-out property <int> question;
+    in-out property <int> question-about;
+    in-out property <string> question-text;
+    /// Something to read and close
+    in-out property <string> notice;
+    in-out property <string> notice-title;
+
+    callback build;
+    callback choose-layer(int);
+    callback flip-layer(int);
+    callback carry-layer(int, int);
+    callback layers-changed;
+    /// -1: the plain colour, else a group and an effect in it
+    callback add-layer(int, int);
+    callback double-layer;
+    callback move-layer(int);
+    callback remove-layer;
+    callback set-layer-effect(int);
+    callback set-zone(int);
+    callback set-blend(int);
+    callback set-opacity(int);
+    callback press-key(bool, float, float);
+    callback step-back;
+    callback step-forward;
+    callback open-gallery;
+    callback take-ready(int);
+    callback load-mix(int);
+    callback save-mix(string);
+    callback keep-mix;
+    callback play-place(int);
+    callback open-place(int);
+    callback store-place(int);
+    callback assign-keys;
+    callback agreed(int, int);
+    /// From the menu beside the clock: a saved mix (0), a ready one (1), one of the keyboard (2)
+    callback play-mix(int, int);
+
+    callback power-changed;
+    callback set-rest;
+    callback ask-program;
+    callback set-rule(string, int);
+    callback remove-rule(string);
+    callback import-look;
+    callback export-look;
+    callback export-all;
+    /// The parts of a .rainy file: which ones shall go into it (1) or come out of it (2)
+    in-out property <int> parts-open;
+    in-out property <[Toggle]> parts;
+    in property <string> parts-name;
+    callback trade(string);
+    /// 0: Russian
+    in property <int> language;
+    in property <[string]> languages;
+    callback set-language(int);
+    callback import-colours;
+    callback export-colours;
+    /// 0: a program, 1: a profile to read, 2: to write, 3 and 4: the same with JSON
+    callback file-chosen(int, string);
+    callback set-look(int);
+    callback set-accent(color);
+    callback follow-accent(bool);
+    callback set-startup(int);
+    callback open-folder;
+    callback reset-program;
+    callback probe;
+
+    callback stroke(int, float, float, bool);
+    callback sample(float, float);
+    callback mark(int);
+    callback fill;
+    callback clear;
+    callback undo;
+    callback redo;
+    callback dim-paint(int);
+    callback use-ink(int);
+    callback mix-ink(color);
+    callback paint-ink(color);
+    callback bad-code;
+    callback copy(string);
+    callback apply;
+    callback own-light;
+    callback load-profile(int);
+    callback remove-profile(int);
+    callback save-profile(string);
+    callback replace-profile;
+
+    public function show-ink(to: color) {
+        if to.to-hsv().saturation > 0 && to.to-hsv().value > 0 { root.ink-hue = to.to-hsv().hue; }
+        root.ink-saturation = to.to-hsv().saturation;
+        root.ink-bright = to.to-hsv().value;
+        root.ink-code = root.hex(to);
+    }
+
+    /// The colour that is being chosen: 0 to 5 one of the effect, 10 the accent, 11 the ink
+    property <int> picked: -1;
+    /// "": none
+    in-out property <string> menu;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+
+    out property <[string]> zone-names: [@tr("Все"), "WASD", @tr("Стрелки"), "F1–F12", @tr("Цифры")];
+    out property <[string]> blend-names: [@tr("Обычный"), @tr("Сложение"), @tr("Экран"), @tr("Светлее"), @tr("Умножение")];
+
+    /// The factory firmware: nothing but its own effects
+    in property <bool> locked;
+    callback search(string);
+    /// What was typed there
+    in-out property <string> sought;
+    pure callback hex(color) -> string;
+    pure callback known(string) -> bool;
+    pure callback parse(string) -> color;
+    callback choose(int);
+    callback change(int, int);
+    callback light-changed;
+    callback reset;
+    callback toggle;
+    callback recolour(int, color);
+    callback add-colour;
+    callback move-colour(int, int);
+    callback remove-colour(int);
+    callback take-palette(int);
+
+    public function pick(index: int, to: color) {
+        mixer.show(to);
+        code.text = root.hex(to);
+        root.picked = index;
+    }
+    /// The line of the menu whose own menu is open beside it
+    property <int> sub: -1;
+    property <length> sub-x;
+    property <length> sub-y;
+    function open-menu(which: string, x: length, y: length) {
+        root.sub = -1;
+        root.menu-x = x;
+        root.menu-y = y;
+        root.menu = which;
+    }
+    public function go(to: int) {
+        if to >= 5 && root.page < 5 { root.before = root.page; }
+        if to == 5 && root.page != 5 { root.section = 0; }
+        root.page = to;
+    }
+
+    head := Rectangle {
+        x: 12px; y: 8px;
+        width: root.width - 24px; height: 38px;
+        WindowMoveArea {
+            x: -12px; y: -8px;
+            width: root.width; height: 52px;
+            TouchArea { double-clicked => { root.widen(); } }
+        }
+        HorizontalLayout {
+            x: 0; width: tabs.x;
+            alignment: start;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Image { source: Look.light ? @image-url("logo-light.png") : @image-url("logo.png"); width: 22px; height: 22px; image-rendering: smooth; }
+            }
+            Title { text: "Rainy Studio"; font-size: 16px; }
+        }
+        // Between the name and the badges, as two equal springs would put it
+        tabs := Card {
+            property <length> left: 28px + brand.preferred-width + 6px;
+            brand := Title { visible: false; text: "Rainy Studio"; font-size: 16px; }
+            x: self.left + (head.width - right.preferred-width - 6px - self.left - self.width) / 2;
+            width: titles.preferred-width;
+            border-radius: Look.round + 4px;
+            property <length> pill-x;
+            property <length> pill-width;
+            property <bool> placed;
+            Rectangle {
+                x: tabs.pill-x; y: 4px;
+                width: tabs.pill-width; height: 30px;
+                border-radius: Look.round;
+                background: Look.accent;
+                opacity: root.page < 5 ? 1 : 0;
+                animate x, width { duration: tabs.placed ? 190ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+                animate opacity { duration: Look.glide; }
+            }
+            titles := HorizontalLayout {
+                padding: 4px;
+                spacing: 2px;
+                for name[i] in [@tr("Анимации"), @tr("Раскраска"), @tr("Клавиши"), @tr("Макросы"), @tr("Сочетания")]: Tab {
+                    property <length> spot: self.chosen ? self.x : -1px;
+                    function settle() { if self.chosen { tabs.pill-x = self.x; tabs.pill-width = self.width; } }
+                    init => { self.settle(); }
+                    changed spot => { if self.chosen && tabs.pill-width > 0 { tabs.placed = true; } self.settle(); }
+                    changed width => { self.settle(); }
+                    text: name;
+                    chosen: root.page == i;
+                    clicked => { root.go(i); }
+                }
+            }
+        }
+        right := HorizontalLayout {
+            x: head.width - self.preferred-width;
+            width: self.preferred-width;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 30px;
+                    width: state.preferred-width + 36px;
+                    border-radius: 10px;
+                    background: root.linked ? Look.online-back : Look.offline-back;
+                    accessible-role: button;
+                    accessible-label: root.port;
+                    accessible-action-default => { badge.clicked(); }
+                    Rectangle { x: 10px; width: 6px; height: 6px; border-radius: 3px; background: state.color; }
+                    state := Text { x: 24px; text: root.port; font-size: 13px; color: root.linked ? Look.online-ink : Look.offline-ink; }
+                    badge := Touch {
+                        hint: @tr("Устройство");
+                        clicked => { if root.linked { root.go(5); root.section = 5; } else { root.go(6); } }
+                    }
+                }
+            }
+            if root.battery != "" && root.energy.indicator: VerticalLayout {
+                alignment: center;
+                BatteryBadge {
+                    text: root.battery;
+                    status: root.battery-status;
+                    level: root.battery-level;
+                    charging: root.battery-charging && root.energy.charging;
+                    clicked => { root.go(5); root.section = 1; }
+                }
+            }
+            for sign[i] in ["\u{e72c}", "\u{e790}", "\u{e713}"]: VerticalLayout {
+                alignment: center;
+                button := Glyph {
+                    sign: sign;
+                    hint: i == 0 ? @tr("Проверить подключение") : i == 1 ? @tr("Цвет акцента") : @tr("Настройки");
+                    clicked => {
+                        if i == 0 { root.probe(); }
+                        if i == 1 { root.open-menu("accent", button.absolute-position.x, button.absolute-position.y + 34px); }
+                        if i == 2 { root.go(root.page == 5 ? root.before : 5); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                for sign[i] in ["\u{e921}", root.wide ? "\u{e923}" : "\u{e922}", "\u{e8bb}"]: VerticalLayout {
+                    alignment: center;
+                    Frame {
+                        sign: sign;
+                        leave: i == 2;
+                        hint: i == 0 ? @tr("Свернуть") : i == 2 ? @tr("Закрыть") : root.wide ? @tr("Восстановить") : @tr("Развернуть");
+                        clicked => {
+                            if i == 0 { root.shrink(); }
+                            if i == 1 { root.widen(); }
+                            if i == 2 { root.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    body := Rectangle {
+        x: 12px; y: 52px;
+        width: root.width - 24px;
+        height: root.height - 66px - (root.page == 1 ? 34px : 16px);
+
+        // -- animations --------------------------------------------------------
+        if root.page == 0: Page {
+            Shade { x: 0; y: 0; width: 204px; height: parent.height; }
+            Shade { x: 214px + capsule.x; y: board.y + capsule.y; width: capsule.width; height: capsule.height; radius: 18px; }
+            if root.custom: Shade { x: 214px; y: parent.height - card.height; width: parent.width - 214px; height: card.height; }
+            Card {
+                x: 0;
+                width: 204px;
+                border-radius: 16px;
+                VerticalLayout {
+                    padding: 11px;
+                    spacing: 6px;
+                    Push {
+                        kind: "tonal";
+                        text: root.mixing && root.building ? @tr("К списку эффектов") : @tr("Конструктор");
+                        current: root.mixing && !root.building;
+                        enabled: !root.locked;
+                        hint: root.locked ? @tr("Нужна прошивка Rainy Studio") : "";
+                        clicked => { shortcuts.focus(); root.build(); }
+                    }
+                    if !(root.mixing && root.building): VerticalLayout {
+                        spacing: 6px;
+                        Field {
+                            hint: @tr("Поиск эффекта");
+                            text <=> root.sought;
+                            edited(text) => { root.search(text); effects.top(); }
+                        }
+                        effects := EffectList {
+                            vertical-stretch: 1;
+                            rows: root.rows;
+                            current: root.current;
+                            choose(id) => { root.choose(id); }
+                        }
+                        if root.locked: Push { kind: "primary"; text: @tr("Установить прошивку"); pad: 4px; clicked => { root.go(6); } }
+                    }
+                    if root.mixing && root.building: panel := VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            height: 28px;
+                            spacing: 4px;
+                            Push { width: 89px; height: 28px; text: @tr("Сохранить"); hint: @tr("Сохранить микс"); enabled: root.layers.length > 0; clicked => { root.naming-mix = true; } }
+                            opener := Push { width: 89px; height: 28px; text: @tr("Открыть"); hint: @tr("Мои миксы"); clicked => { root.open-menu("mixes", panel.absolute-position.x, panel.absolute-position.y); } }
+                        }
+                        Rectangle {
+                            height: 28px;
+                            Words { x: 0; text: @tr("Слои"); }
+                            Tool { x: 96px; y: 2px; sign: "\u{e7a7}"; hint: @tr("Отменить   Ctrl+Z"); enabled: root.can-step-back; clicked => { root.step-back(); } }
+                            Tool { x: 126px; y: 2px; sign: "\u{e7a6}"; hint: @tr("Повторить   Ctrl+Y"); enabled: root.can-step-forward; clicked => { root.step-forward(); } }
+                            Muted { x: parent.width - self.width; text: root.layers.length + " / 6"; }
+                        }
+                        LayerList {
+                            vertical-stretch: 1;
+                            rows: root.layers;
+                            current: root.layer;
+                            choose(i) => { shortcuts.focus(); root.choose-layer(i); }
+                            flip(i) => { root.flip-layer(i); }
+                            carry(from, to) => { root.carry-layer(from, to); }
+                            dropped => { root.layers-changed(); }
+                        }
+                        buttons := Rectangle {
+                            height: 28px;
+                            for sign[i] in ["+", "×2", "↑", "↓", "−"]: Push {
+                                x: i * (parent.width + 4px) / 5;
+                                width: (parent.width - 16px) / 5;
+                                height: 28px;
+                                border-radius: 8px;
+                                kind: i == 0 && root.layers.length == 0 ? "tonal" : "";
+                                text: sign;
+                                hint: [@tr("Добавить слой"), @tr("Дублировать слой"), @tr("Выше"), @tr("Ниже"), @tr("Удалить слой")][i];
+                                enabled: i == 0 ? root.layers.length < 6 : i == 1 ? root.layers.length > 0 && root.layers.length < 6
+                                    : i == 2 ? root.layer > 0 : i == 3 ? root.layer < root.layers.length - 1 : root.layers.length > 0;
+                                clicked => {
+                                    if i == 0 { root.open-menu("add", buttons.absolute-position.x, buttons.absolute-position.y); }
+                                    if i == 1 { root.double-layer(); }
+                                    if i == 2 { root.move-layer(-1); }
+                                    if i == 3 { root.move-layer(1); }
+                                    if i == 4 { root.remove-layer(); }
+                                }
+                            }
+                        }
+                        if root.layers.length == 0: Push { text: (@tr("Готовые композиции") + "…"); clicked => { root.open-gallery(); } }
+                        if root.layers.length > 0: which := Combo {
+                            width: 182px;
+                            label: @tr("Эффект"); text: root.layer-effect; open: root.menu == "effect";
+                            clicked => { root.open-menu("effect", which.absolute-position.x, which.absolute-position.y + 34px); }
+                        }
+                        if root.layers.length > 0: where := Combo {
+                            width: 182px;
+                            label: @tr("Клавиши"); open: root.menu == "zone";
+                            text: root.zone == 5 ? (@tr("Свои клавиши") + " (") + root.zone-count + ")" : root.zone-names[root.zone];
+                            clicked => { root.open-menu("zone", where.absolute-position.x, where.absolute-position.y + 34px); }
+                        }
+                        if root.layers.length > 0: how := Combo {
+                            width: 182px;
+                            label: @tr("Наложение"); text: root.blend-names[root.blend]; open: root.menu == "blend";
+                            clicked => { root.open-menu("blend", how.absolute-position.x, how.absolute-position.y + 34px); }
+                        }
+                        if root.layers.length > 0: HorizontalLayout {
+                            height: 18px;
+                            Words { text: @tr("Непрозрачность"); horizontal-stretch: 1; }
+                            Words { text: root.opacity-of-layer + "%"; }
+                        }
+                        if root.layers.length > 0: Slide { label: @tr("Непрозрачность"); hi: 100; value: root.opacity-of-layer; edited(value) => { root.set-opacity(value); } }
+                        Push {
+                            height: 28px;
+                            border-radius: 8px;
+                            pad: 4px; // the French words are long
+                            text: @tr("Записать в клавиатуру");
+                            hint: @tr("Микс играет без программы, по кабелю и через донгл");
+                            enabled: root.layers.length > 0;
+                            clicked => { root.keep-mix(); }
+                        }
+                    }
+                }
+            }
+            shortcuts := FocusScope {
+                x: 0; y: 0; width: 0px; height: 0px;
+                key-pressed(event) => {
+                    if event.modifiers.control && event.text == Key.Return { if !root.stock && (root.wanted || !root.nothing) { root.toggle(); } return accept; }
+                    if !(root.mixing && root.building) { return reject; }
+                    if event.modifiers.control && (event.text == "z" || event.text == "я") { root.step-back(); return accept; }
+                    if event.modifiers.control && (event.text == "y" || event.text == "н" || event.text == "Z" || event.text == "Я") { root.step-forward(); return accept; }
+                    if event.modifiers.control && (event.text == "s" || event.text == "ы") { root.naming-mix = root.layers.length > 0; return accept; }
+                    reject
+                }
+                init => { self.focus(); }
+            }
+            Rectangle {
+                x: 214px;
+                width: parent.width - 214px;
+                HorizontalLayout {
+                    y: 0; height: 30px;
+                    spacing: 7px;
+                    Title { text: root.name; }
+                    Gap { }
+                    Muted { text: root.stock ? (root.online ? @tr("● вживую с клавиатуры") : "") : root.playing ? @tr("● играет в клавиатуре") : @tr("Превью на ПК"); }
+                    if root.custom: Push { y: 1px; kind: "text"; text: @tr("Сбросить"); hint: @tr("Вернуть настройки этого эффекта по умолчанию"); clicked => { root.reset(); } }
+                }
+                board := Board {
+                    y: 35px;
+                    height: parent.height - 35px - 5px - words.height - (root.custom ? card.height + 5px : 0px);
+                    caps: root.caps; lights: root.lights; presses: root.presses; marks: root.layer-marks;
+                    note: root.board-note;
+                    inset: capsule.height + 8px;
+                    hover: root.zone-hover;
+                    if root.mixing && root.building: zone := TouchArea {
+                        property <int> over: self.has-hover ? root.key-at((self.mouse-x - board.left) / board.unit, (self.mouse-y - board.top) / board.unit) : -1;
+                        changed over => { root.zone-hover = self.over; }
+                        function tell(first: bool) { root.press-key(first, (self.mouse-x - board.left) / board.unit, (self.mouse-y - board.top) / board.unit); }
+                        mouse-cursor: pointer;
+                        pointer-event(event) => { if event.button == PointerEventButton.left && event.kind == PointerEventKind.down { shortcuts.focus(); self.tell(true); } }
+                        moved => { if self.pressed { self.tell(false); } }
+                    }
+                    capsule := Rectangle {
+                        property <bool> off: root.current == 1000;
+                        width: min(parent.width - 8px, max(600px, 16.4 * parent.unit + 24px));
+                        height: !root.stock ? 44px : self.off ? 62px : 112px;
+                        y: parent.height - self.height - 2px;
+                        border-radius: 18px;
+                        background: Look.card.with-alpha(0.95);
+                        if root.stock: Rectangle {
+                            property <length> column: (parent.width - 29px) / 2;
+                            for title[i] in [@tr("Яркость"), @tr("Скорость"), @tr("Оттенок"), @tr("Насыщенность")]: Rectangle {
+                                property <int> value: i == 0 ? root.level : i == 1 ? root.speed : i == 2 ? root.hue : root.saturation;
+                                visible: i < 2 || !capsule.off;
+                                x: 14px + mod(i, 2) * (parent.column + 7px);
+                                y: 5px + floor(i / 2) * 52px;
+                                width: parent.column; height: 50px;
+                                Words { x: 0; y: 0; height: 18px; text: i < 2 ? title + "   " + parent.value : title; }
+                                Slide {
+                                    y: 18px;
+                                    label: title;
+                                    hi: i == 0 ? 9 : i == 1 ? 4 : 255;
+                                    value: parent.value;
+                                    tinted: i > 1;
+                                    tints: i == 2 ? @linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) : @linear-gradient(90deg, white, hsv(root.hue / 255 * 360, 1, 1));
+                                    under: hsv(root.hue / 255 * 360, i == 2 ? 1 : root.saturation / 255, 1);
+                                    edited(value) => {
+                                        if i == 0 { root.level = value; }
+                                        if i == 1 { root.speed = value; }
+                                        if i == 2 { root.hue = value; }
+                                        if i == 3 { root.saturation = value; }
+                                        root.light-changed();
+                                    }
+                                }
+                            }
+                        }
+                        if !root.stock: HorizontalLayout {
+                            padding: 5px;
+                            padding-left: 14px;
+                            padding-right: 8px;
+                            Words { text: (@tr("Яркость") + "   ") + root.level; }
+                            Slide { height: 34px; label: @tr("Яркость"); lo: 1; hi: 9; value: root.level; edited(value) => { root.level = value; root.light-changed(); } }
+                            Rectangle { width: 7px; }
+                            Push {
+                                kind: "primary";
+                                text: root.wanted ? @tr("Остановить") : @tr("Запустить на клавиатуре");
+                                enabled: root.wanted || !root.nothing;
+                                clicked => { root.toggle(); }
+                            }
+                        }
+                    }
+                }
+                words := Muted {
+                    x: 0;
+                    y: board.y + board.height + 5px;
+                    width: parent.width; height: 16px;
+                    overflow: elide;
+                    text: root.online && !root.stock && !root.fits ? @tr("Для этой анимации нужна прошивка V") + root.firmware : root.about;
+                }
+                card := Card {
+                    visible: root.custom;
+                    y: parent.height - self.height;
+                    height: rows.preferred-height;
+                    rows := VerticalLayout {
+                        padding: 8px;
+                        padding-left: 13px;
+                        padding-right: 13px;
+                        padding-bottom: 7px;
+                        spacing: 4px;
+                        if root.stops.length > 0: Rectangle {
+                            height: 30px;
+                            Section { x: 0; width: 76px; text: @tr("ЦВЕТА"); }
+                            for stop[i] in root.stops: Rectangle {
+                                property <length> shift: dot.dragging ? clamp(dot.mouse-x - dot.pressed-x, -i * 32px, (root.stops.length - 1 - i) * 32px) : 0px;
+                                x: 82px + i * 32px;
+                                z: dot.dragging ? 1 : 0;
+                                width: 26px; height: 26px;
+                                accessible-role: button;
+                                accessible-label: (@tr("Цвет") + " ") + root.hex(stop);
+                                accessible-action-default => { root.pick(i, stop); }
+                                Rectangle {
+                                    property <length> gap: dot.pressed ? 2.5px : 1px;
+                                    property <int> pale: (max(stop.red, stop.green, stop.blue) + min(stop.red, stop.green, stop.blue)) / 2;
+                                    // It would melt into the card.
+                                    property <bool> lost: abs(self.pale - (Look.light ? 253 : 35)) < 40;
+                                    // Only the picture moves: the hand must stay where it was pressed.
+                                    x: self.gap + parent.shift;
+                                    width: 26px - 2 * self.gap; height: self.width;
+                                    border-radius: self.width / 2;
+                                    background: stop;
+                                    border-width: dot.has-hover ? 1.5px : self.lost ? 1px : 0px;
+                                    border-color: dot.has-hover ? Look.ink : Look.outline;
+                                }
+                                dot := Touch {
+                                    in-out property <bool> dragging;
+                                    hint: @tr("Нажми, чтобы изменить. Перетащи, чтобы поменять местами. Правая кнопка — убрать");
+                                    moved => { if self.pressed && root.stops.length > 1 && abs(self.mouse-x - self.pressed-x) > 10px { self.dragging = true; } }
+                                    pointer-event(event) => {
+                                        if event.kind == PointerEventKind.up && event.button == PointerEventButton.right { root.remove-colour(i); }
+                                        if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                                            if self.dragging { self.dragging = false; root.move-colour(i, i + round(clamp((self.mouse-x - self.pressed-x) / 32px, -i, root.stops.length - 1 - i))); }
+                                            else if self.has-hover { root.pick(i, stop); }
+                                        }
+                                    }
+                                }
+                            }
+                            if !root.single: Push {
+                                x: 82px + root.stops.length * 32px;
+                                width: 30px;
+                                kind: "small"; text: "+"; pad: 10px;
+                                hint: @tr("Добавить цвет (до 6)");
+                                enabled: root.stops.length < 6;
+                                clicked => { root.add-colour(); }
+                            }
+                            if !root.single: ready := Push {
+                                x: parent.width - self.width;
+                                width: self.min-width;
+                                kind: "text"; text: @tr("Готовые палитры");
+                                clicked => { root.open-menu("palettes", ready.absolute-position.x, ready.absolute-position.y - 480px); }
+                            }
+                        }
+                        for choice in root.choices: HorizontalLayout {
+                            Section { width: 82px; text: choice.label; }
+                            Segments { options: choice.options; value: choice.value; chosen(i) => { choice.value = i; root.change(choice.id, i); } }
+                            Gap { }
+                        }
+                        grid := Rectangle {
+                            property <int> lines: ceil(root.slides.length / 3);
+                            property <int> rest: mod(root.slides.length, 3);
+                            // The switches stand after the last sliders, or below them in a line of their own.
+                            property <length> tail: root.toggles.length > 0 && self.rest > 0 ? 200px : 0px;
+                            property <length> foot: root.toggles.length > 0 ? root.toggles.length * 28px - 6px : 0px;
+                            height: self.lines * 51px - 4px + (self.rest == 0 && self.foot > 0px ? self.foot + 4px : 0px);
+                            for slide[i] in root.slides: Rectangle {
+                                property <int> line: floor(i / 3);
+                                property <int> count: self.line < grid.lines - 1 || grid.rest == 0 ? 3 : grid.rest;
+                                property <length> space: grid.width - (self.count == grid.rest ? grid.tail : 0px);
+                                x: mod(i, 3) * (self.width + 14px);
+                                y: self.line * 51px;
+                                width: (self.space - (self.count - 1) * 14px) / self.count;
+                                height: 47px;
+                                Section { x: 0; y: 0; height: 15px; text: slide.label + "  " + slide.value + slide.unit; }
+                                Slide {
+                                    y: 15px;
+                                    label: slide.label; lo: slide.lo; hi: slide.hi; value: slide.value;
+                                    edited(value) => { slide.value = value; root.change(slide.id, value); }
+                                }
+                            }
+                            for toggle[i] in root.toggles: Switch {
+                                x: grid.rest > 0 ? grid.width - grid.tail + 14px : 0px;
+                                y: (grid.rest > 0 ? (grid.lines - 1) * 51px + (47px - grid.foot) / 2 : grid.lines * 51px) + i * 28px;
+                                text: toggle.label;
+                                on: toggle.on;
+                                flipped(on) => { toggle.on = on; root.change(toggle.id, on ? 1 : 0); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // -- colouring -----------------------------------------------------------
+        if root.page == 1: Page {
+            Shade { x: parent.width - 282px; y: 0; width: 282px; height: parent.height; }
+            keys := FocusScope {
+                key-pressed(event) => {
+                    if event.modifiers.control && (event.text == "z" || event.text == "я") { root.undo(); return accept; }
+                    if event.modifiers.control && (event.text == "y" || event.text == "н" || event.text == "Z" || event.text == "Я") { root.redo(); return accept; }
+                    if event.modifiers.control && (event.text == "s" || event.text == "ы") { root.naming = true; return accept; }
+                    if event.modifiers.control && (event.text == "o" || event.text == "щ") { root.import-look(); return accept; }
+                    if event.modifiers.control && event.text == Key.Return { root.apply(); return accept; }
+                    if event.text == Key.Escape { root.mark(5); return accept; }
+                    if event.text == Key.Delete { root.clear(); return accept; }
+                    reject
+                }
+                init => { self.focus(); }
+            }
+            Rectangle {
+                x: 0;
+                width: parent.width - 292px;
+                Segments { x: 0; y: 0; options: [@tr("Кисть"), @tr("Выделение"), @tr("Градиент"), @tr("Ластик")]; value: root.tool; chosen(i) => { root.tool = i; if i != 2 { root.use-ink(0); } } }
+                Glyph { x: parent.width - 66px; y: 1px; sign: "\u{e7a7}"; hint: @tr("Отменить   Ctrl+Z"); enabled: root.can-undo; clicked => { root.undo(); } }
+                Glyph { x: parent.width - 30px; y: 1px; sign: "\u{e7a6}"; hint: @tr("Повторить   Ctrl+Y"); enabled: root.can-redo; clicked => { root.redo(); } }
+                HorizontalLayout {
+                    y: 39px; height: 30px;
+                    spacing: 6px;
+                    for name[i] in ["WASD", @tr("Стрелки"), "F1–F12", @tr("Цифры"), @tr("Все")]: Push { kind: "small"; text: name; hint: (@tr("Выделить") + " ") + name; clicked => { root.mark(i); } }
+                    VerticalLayout { alignment: center; Push { kind: "text"; text: @tr("Снять"); hint: @tr("Снять выделение   Esc"); enabled: root.marked > 0; clicked => { root.mark(5); } } }
+                    Gap { }
+                    Push { kind: "small"; text: root.marked > 0 ? (@tr("Залить выбор") + " (") + root.marked + ")" : @tr("Залить всё"); clicked => { root.fill(); } }
+                }
+                canvas := Board {
+                    y: 74px;
+                    height: parent.height - 74px - 154px;
+                    caps: root.caps; lights: root.paints; marks: root.marks; presses: root.presses;
+                    hover: hand.has-hover ? root.key-at(hand.key-x(), hand.key-y()) : -1;
+                    hand := TouchArea {
+                        pure function key-x() -> float { return (self.mouse-x - canvas.left) / canvas.unit; }
+                        pure function key-y() -> float { return (self.mouse-y - canvas.top) / canvas.unit; }
+                        mouse-cursor: crosshair;
+                        pointer-event(event) => {
+                            if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                                root.sample(self.key-x(), self.key-y());
+                            }
+                            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                                keys.focus();
+                                root.stroke(0, self.key-x(), self.key-y(), event.modifiers.control);
+                            }
+                            if event.button == PointerEventButton.left && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                root.stroke(2, self.key-x(), self.key-y(), false);
+                            }
+                        }
+                        moved => { if self.pressed { root.stroke(1, self.key-x(), self.key-y(), false); } }
+                    }
+                    if hand.pressed && root.tool == 1: Rectangle {
+                        x: min(hand.pressed-x, hand.mouse-x);
+                        y: min(hand.pressed-y, hand.mouse-y);
+                        width: abs(hand.pressed-x - hand.mouse-x);
+                        height: abs(hand.pressed-y - hand.mouse-y);
+                        border-width: 1.4px;
+                        border-color: Look.accent;
+                        background: Look.accent.with-alpha(0.13);
+                    }
+                }
+                Muted {
+                    x: 0; y: parent.height - 149px; height: 17px;
+                    text: root.tool == 0 ? @tr("Проведи по клавишам, чтобы покрасить. Правая кнопка берёт цвет.")
+                        : root.tool == 1 ? @tr("Выдели рамкой или удерживай Ctrl для отдельных клавиш. Esc снимает выделение.")
+                        : root.tool == 2 ? @tr("Выбери два цвета справа. Проведи от начала к концу градиента.")
+                        : @tr("Проведи по клавишам, чтобы выключить их подсветку.");
+                }
+                HorizontalLayout {
+                    y: parent.height - 127px; height: 32px;
+                    spacing: 8px;
+                    Words { text: @tr("Профили"); }
+                    Gap { }
+                    VerticalLayout { alignment: center; Push { kind: "text"; text: @tr("+  Сохранить"); hint: @tr("Сохранить профиль   Ctrl+S"); clicked => { root.naming = true; } } }
+                    more := Glyph { sign: "\u{e712}"; hint: @tr("Импорт, экспорт и удаление"); clicked => { root.open-menu("profiles", more.absolute-position.x, more.absolute-position.y + 34px); } }
+                    Glyph { sign: "\u{e76b}"; hint: @tr("Предыдущие профили"); clicked => { strip.go(-136px); } }
+                    Glyph { sign: "\u{e76c}"; hint: @tr("Следующие профили"); clicked => { strip.go(136px); } }
+                }
+                strip := Rectangle {
+                    property <length> all: root.profiles.length * 136px - 6px;
+                    property <length> most: max(0px, self.all - self.width);
+                    in-out property <length> goal;
+                    property <length> at: self.goal;
+                    animate at { duration: 170ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+                    public function go(by: length) { self.goal = clamp(self.goal + by, 0px, self.most); }
+                    y: parent.height - 90px; height: 90px;
+                    clip: true;
+                    TouchArea {
+                        scroll-event(event) => {
+                            if event.delta-y != 0 { strip.go(event.delta-y > 0 ? -136px : 136px); return accept; }
+                            if event.delta-x != 0 { strip.go(-event.delta-x); return accept; }
+                            reject
+                        }
+                    }
+                    for profile[i] in root.profiles: Thumb {
+                        x: i * 136px - strip.at; y: 3px;
+                        name: profile.name; picture: profile.picture; chosen: profile.chosen;
+                        clicked => { root.load-profile(i); }
+                    }
+                    if strip.most > 0px: Bar {
+                        x: 4px; y: 84px; width: parent.width - 8px; height: 6px;
+                        all: strip.all; seen: strip.width; at: strip.at;
+                        moved(to) => { strip.goal = to; }
+                    }
+                }
+            }
+            Card {
+                x: parent.width - 282px;
+                width: 282px;
+                VerticalLayout {
+                    padding: 11px;
+                    padding-left: 13px;
+                    padding-right: 13px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        height: 30px;
+                        spacing: 8px;
+                        Words { text: @tr("Цвет"); horizontal-stretch: 1; }
+                        for ink[i] in root.inks: Rectangle {
+                            width: 40px;
+                            border-radius: 8px;
+                            background: ink;
+                            border-width: root.ink == i ? 2px : 1px;
+                            border-color: root.ink == i ? Look.ink : Look.outline;
+                            accessible-role: button;
+                            accessible-label: i == 0 ? @tr("Начальный цвет") : @tr("Конечный цвет");
+                            accessible-action-default => { root.use-ink(i); }
+                            Touch { hint: i == 0 ? @tr("Начальный цвет") : @tr("Конечный цвет"); clicked => { root.use-ink(i); } }
+                        }
+                    }
+                    Mixer {
+                        height: clamp(body.height - 324px, 122px, 320px);
+                        hue <=> root.ink-hue;
+                        saturation <=> root.ink-saturation;
+                        bright <=> root.ink-bright;
+                        edited => { root.ink-code = root.hex(self.colour); root.mix-ink(self.colour); }
+                    }
+                    HorizontalLayout {
+                        height: 32px;
+                        spacing: 8px;
+                        Field {
+                            horizontal-stretch: 1;
+                            label: @tr("Цвет HEX");
+                            text <=> root.ink-code;
+                            accepted => {
+                                if root.known(self.text) { root.paint-ink(root.parse(self.text)); }
+                                else { root.bad-code(); root.ink-code = root.hex(root.inks[root.ink]); }
+                            }
+                        }
+                        Glyph { sign: "\u{e8c8}"; hint: @tr("Скопировать HEX"); clicked => { root.copy(root.ink-code); } }
+                        VerticalLayout { alignment: center; Push { kind: "small"; text: "RGB"; hint: @tr("Ввести точные значения RGB"); clicked => { root.pick(11, root.inks[root.ink]); } } }
+                    }
+                    for row in 2: Rectangle {
+                        height: 27px;
+                        for n in 6: Rectangle {
+                            property <color> colour: root.ready-inks[row * 6 + n];
+                            x: n * 43px + 3px; width: 33px;
+                            border-radius: 9px;
+                            background: self.colour;
+                            border-width: ink-hand.has-hover ? 2px : 1px;
+                            border-color: ink-hand.has-hover ? Look.ink : Look.ink.with-alpha(0.08);
+                            accessible-role: button;
+                            accessible-label: root.hex(self.colour);
+                            accessible-action-default => { root.paint-ink(self.colour); }
+                            ink-hand := Touch { hint: root.hex(parent.colour); clicked => { root.paint-ink(parent.colour); } }
+                        }
+                    }
+                    HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: 8px;
+                        Words { text: @tr("Яркость"); }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            Slide { label: @tr("Яркость профиля"); lo: 0; hi: 100; value: root.dimming; edited(value) => { root.dimming = value; root.dim-paint(value); } }
+                        }
+                        Muted { width: 33px; horizontal-alignment: TextHorizontalAlignment.right; text: root.dimming + "%"; }
+                    }
+                    Switch { text: @tr("Применять при рисовании"); on: root.live; flipped(on) => { root.live = on; if on { root.apply(); } } }
+                    Switch {
+                        text: @tr("Возвращать после подключения");
+                        hint: @tr("Пока приложение запущено, восстанавливает последний отправленный профиль, если клавиатура его сбросила.");
+                        on: root.bring-back;
+                        flipped(on) => { root.bring-back = on; root.power-changed(); }
+                    }
+                }
+            }
+        }
+
+        // -- keys --------------------------------------------------------------------
+        if root.page == 2: Page {
+            property <bool> firm: root.key-locked || root.keys-busy;
+            Shade { x: parent.width - 244px; y: 39px; width: 244px; height: side.height; }
+            Shade { x: 0; y: deck.y; width: parent.width; height: deck.height; }
+            pad := FocusScope {
+                x: 0; y: 0; width: 0px; height: 0px;
+                key-pressed(event) => {
+                    if event.modifiers.control && (event.text == "z" || event.text == "я") { root.undo-keys(); return accept; }
+                    reject
+                }
+                init => { self.focus(); }
+            }
+            HorizontalLayout {
+                y: 0; height: 34px;
+                spacing: 7px;
+                Title { text: @tr("Клавиши"); }
+                Rectangle { width: 4px; }
+                Segments { options: [@tr("Основной слой"), @tr("Слой Fn")]; value: root.key-layer; chosen(i) => { pad.focus(); root.set-key-layer(i); } }
+                Gap { }
+                VerticalLayout { alignment: center; Push { kind: "text"; text: @tr("Обновить"); clicked => { root.read-keys(); } } }
+                VerticalLayout { alignment: center; Push { text: @tr("Отменить"); enabled: root.can-undo-keys; clicked => { root.undo-keys(); } } }
+                VerticalLayout { alignment: center; Push { text: @tr("Вернуть всё как было"); enabled: !root.keys-busy; clicked => { root.restore-keys(); } } }
+            }
+            plan := Board {
+                x: 0; y: 39px;
+                width: parent.width - 250px;
+                height: side.height;
+                caps: root.caps; lights: root.key-lights; marks: root.key-marks; legends: root.key-legends; presses: root.presses;
+                fill-marks: true;
+                hover: spot.over;
+                held: spot.pressed ? spot.over : -1;
+                spot := TouchArea {
+                    property <int> over: self.has-hover ? root.key-at((self.mouse-x - plan.left) / plan.unit, (self.mouse-y - plan.top) / plan.unit) : -1;
+                    pointer-event(event) => {
+                        if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                            pad.focus();
+                            if self.over >= 0 { root.pick-key(self.over); }
+                        }
+                    }
+                }
+            }
+            side := Card {
+                x: parent.width - 244px; y: 39px;
+                width: 244px;
+                height: deck.y - 39px - 5px;
+                VerticalLayout {
+                    padding: 11px;
+                    spacing: 6px;
+                    Section { height: 15px; text: @tr("ВЫБРАНО"); }
+                    if root.key-to == "": Words { text: root.key-title; wrap: word-wrap; }
+                    if root.key-to != "": Rectangle {
+                        height: 104px;
+                        accessible-role: text;
+                        accessible-label: root.key-title;
+                        for word[n] in [root.key-from, root.key-to]: VerticalLayout {
+                            x: n == 0 ? 0px : parent.width - 92px;
+                            width: 92px; height: parent.height;
+                            spacing: 5px;
+                            Keycap {
+                                height: 74px;
+                                text: word;
+                                above: n == 0 && root.key-layer == 1 ? "Fn +" : "";
+                                colour: n == 0 ? Look.key : root.key-role;
+                            }
+                            Muted { height: 16px; horizontal-alignment: center; text: n == 0 ? @tr("Клавиша") : @tr("Действие"); }
+                        }
+                        Text { x: (parent.width - self.width) / 2; y: 27px; text: "\u{e72a}"; font-family: Look.icons; font-size: 15px; color: Look.tint; }
+                    }
+                    if root.key-state != "": Rectangle {
+                        height: 24px;
+                        Rectangle {
+                            width: state-words.preferred-width + 20px;
+                            border-radius: 12px;
+                            background: Look.role-system;
+                            state-words := Text { text: root.key-state; font-size: 12px; color: Look.light ? #303446 : #111113; }
+                        }
+                    }
+                    Push { kind: "tonal"; text: root.capturing ? @tr("Жду нажатия… (Esc дважды — отмена)") : @tr("Нажать на клавиатуре"); size: root.capturing ? 11px : 13px; enabled: !firm; clicked => { root.capture(); } }
+                    Push { text: @tr("По умолчанию"); enabled: !firm; clicked => { root.usual-key(); } }
+                    Rectangle { vertical-stretch: 1; }
+                    for role[n] in [Look.role-changed, Look.role-system, Look.role-fn]: HorizontalLayout {
+                        height: 18px;
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Rectangle { width: 14px; height: 14px; border-radius: 5px; background: role; } }
+                        Muted { text: n == 0 ? @tr("Переназначенная") : n == 1 ? @tr("Системная") : @tr("Своё действие с Fn"); horizontal-stretch: 1; }
+                    }
+                    Muted { text: @tr("Изменение системных клавиш требует подтверждения. Fn защищена."); wrap: word-wrap; }
+                }
+            }
+            deck := Card {
+                x: 0; y: parent.height - self.height;
+                height: 11px + 32px + 5px + groups.preferred-height + 5px + shelf.height + 11px;
+                find := Field {
+                    x: 11px; y: 11px;
+                    width: parent.width - 22px - held-row.preferred-width - 7px;
+                    hint: @tr("Поиск действия: громкость, F13, копировать…");
+                    clearable: true;
+                    edited(text) => { root.find-actions(text); }
+                }
+                held-row := HorizontalLayout {
+                    x: parent.width - 11px - self.width; y: 12px;
+                    width: self.preferred-width; height: 30px;
+                    spacing: 7px;
+                    Muted { text: @tr("Вместе с"); }
+                    for name[i] in ["Ctrl", "Shift", "Alt", "Win", @tr("правые")]: Push {
+                        property <int> bit: pow(2, i);
+                        kind: "small"; text: name;
+                        current: mod(floor(root.held / self.bit), 2) == 1;
+                        clicked => { root.held += self.current ? -self.bit : self.bit; root.find-actions(find.text); }
+                    }
+                }
+                groups := FlexboxLayout {
+                    x: 11px; y: 48px;
+                    width: parent.width - 22px;
+                    height: self.preferred-height;
+                    spacing: 4px;
+                    for name[i] in root.action-groups: Push {
+                        kind: "chip"; text: name;
+                        current: root.action-group == i;
+                        clicked => { find.text = ""; root.action-group = i; root.find-actions(""); }
+                    }
+                }
+                shelf := Rectangle {
+                    x: 11px; y: groups.y + groups.height + 5px;
+                    width: parent.width - 22px;
+                    height: root.actions.length <= 26 ? 64px : 96px;
+                    clip: true;
+                    slab := Flickable {
+                        interactive: false;
+                        content-height: chips.preferred-height;
+                        chips := FlexboxLayout {
+                            x: 0; y: 0;
+                            width: shelf.width - 8px;
+                            height: self.preferred-height;
+                            spacing: 4px;
+                            for action[i] in root.actions: Push {
+                                kind: "key"; text: action.text;
+                                current: action.on; enabled: !firm;
+                                clicked => { root.take-action(i); }
+                            }
+                        }
+                    }
+                    if slab.content-height > shelf.height: Bar {
+                        x: parent.width - 6px; y: 0;
+                        width: 6px; height: parent.height;
+                        all: slab.content-height;
+                        seen: parent.height;
+                        at: -slab.content-y;
+                        moved(to) => { slab.content-y = -to; }
+                    }
+                }
+            }
+        }
+
+        if root.page == 3: Page {
+            MacroPage {
+                width: 100%; height: 100%;
+                caps: root.caps; presses: root.presses;
+                key-at(x, y) => { root.key-at(x, y) }
+            }
+        }
+        if root.page == 4: Page { ShortcutPage { width: 100%; height: 100%; } }
+
+        // -- the assistant -------------------------------------------------------------
+        if root.page == 6: Page { Assistant { width: 100%; height: 100%; caps: root.caps; go(to) => { root.go(to); } } }
+
+        // -- settings ------------------------------------------------------------------
+        if root.page == 5: Page {
+            Shade { x: 0; y: 5px; width: 244px; height: parent.height - 5px; }
+            Shade { x: 256px; y: 5px; width: parent.width - 256px; height: parent.height - 5px; }
+            Card {
+                x: 0; y: 5px;
+                width: 244px; height: parent.height - 5px;
+                VerticalLayout {
+                    padding: 11px;
+                    padding-top: 17px;
+                    padding-bottom: 13px;
+                    spacing: 5px;
+                    HorizontalLayout { height: 42px; padding-left: 10px; padding-bottom: 12px; Title { text: @tr("Настройки"); } }
+                    for name[i] in [@tr("Общие"), @tr("Заряд батареи"), @tr("Профили приложений"), @tr("Конфигурации"), @tr("Прошивка"), @tr("Устройство"), @tr("Обновления")]: Rectangle {
+                        property <bool> on: root.section == i;
+                        height: 38px;
+                        border-radius: Look.round;
+                        background: self.on ? Look.tinge : nav-hand.has-hover ? Look.high : Look.high.with-alpha(0);
+                        animate background { duration: Look.glide; }
+                        accessible-role: tab;
+                        accessible-label: name;
+                        accessible-item-selected: self.on;
+                        accessible-action-default => { root.section = i; }
+                        Text {
+                            x: 12px; width: 16px;
+                            horizontal-alignment: center;
+                            text: ["\u{e713}", "\u{e83f}", "\u{e71d}", "\u{e8b7}", "\u{e950}", "\u{e765}", "\u{e895}"][i];
+                            font-family: Look.icons;
+                            font-size: 13.5px;
+                            color: Look.sign;
+                        }
+                        Text { x: 32px; text: name; color: parent.on ? Look.on-soft : nav-hand.has-hover ? Look.strong : Look.nav; }
+                        nav-hand := TouchArea { mouse-cursor: pointer; clicked => { root.section = i; } }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout { height: 24px; padding-left: 10px; padding-bottom: 8px; Muted { text: "Rainy 75 Pro   /   ANSI"; } }
+                    HorizontalLayout { height: 24px; padding-left: 10px; padding-bottom: 8px; Muted { text: "Rainy Studio " + root.program-version; } }
+                    Push { text: @tr("Закрыть"); clicked => { root.go(root.before); } }
+                }
+            }
+            Card {
+                x: 256px; y: 5px;
+                width: parent.width - 256px; height: parent.height - 5px;
+                clip: true;
+                if root.section == 0: VerticalLayout {
+                    padding: 25px;
+                    padding-top: 20px;
+                    padding-bottom: 21px;
+                    spacing: 12px;
+                    Title { height: 30px; text: @tr("Общие"); }
+                    Line { }
+                    Setting {
+                        text: @tr("Язык");
+                        language := Combo { label: @tr("Язык"); text: root.languages[root.language]; open: root.menu == "language"; clicked => { root.open-menu("language", language.absolute-position.x, language.absolute-position.y + 34px); } }
+                    }
+                    Setting {
+                        text: @tr("Запускать вместе с Windows");
+                        start := Combo {
+                            label: @tr("Запускать вместе с Windows");
+                            text: [@tr("Не запускать"), @tr("Открывать главное окно"), @tr("Запускать в трее")][root.startup];
+                            open: root.menu == "startup";
+                            clicked => { root.open-menu("startup", start.absolute-position.x, start.absolute-position.y + 34px); }
+                        }
+                    }
+                    Setting { text: @tr("Тема"); Segments { options: [@tr("Тёмная"), @tr("Светлая"), @tr("Как в Windows")]; value: root.look; chosen(i) => { root.set-look(i); } } }
+                    Line { }
+                    Words { text: @tr("Цвет акцента"); height: 18px; }
+                    HorizontalLayout {
+                        height: 34px;
+                        spacing: 8px;
+                        for seed in root.seeds: Rectangle {
+                            width: 34px;
+                            border-radius: 11px;
+                            border-width: seed.chosen || seed-hand.has-hover ? 2px : 0px;
+                            border-color: seed.chosen ? Look.ink : Look.swatch-hover;
+                            Rectangle { width: 32px; height: 32px; border-radius: 10px; z: -1; background: seed.colour; }
+                            accessible-role: button;
+                            accessible-label: seed.name;
+                            accessible-action-default => { root.set-accent(seed.colour); }
+                            seed-hand := Touch { hint: seed.name; clicked => { root.set-accent(seed.colour); } }
+                        }
+                        Gap { }
+                        VerticalLayout { alignment: center; Push { text: @tr("Свой цвет…"); clicked => { root.pick(10, root.own-accent); } } }
+                    }
+                    HorizontalLayout { alignment: LayoutAlignment.start; Switch { text: @tr("Как подсветка клавиатуры"); on: root.accent-follows; flipped(on) => { root.follow-accent(on); } } }
+                    Line { }
+                    Setting { text: @tr("Журнал ошибок"); Push { text: @tr("Открыть папку"); clicked => { root.open-folder(); } } }
+                    Rectangle { vertical-stretch: 1; }
+                    Line { }
+                    HorizontalLayout {
+                        Muted { text: @tr("Изменения сохраняются на этом ПК"); horizontal-stretch: 1; }
+                        Push { kind: "danger"; text: @tr("Сбросить приложение"); clicked => { root.question-text = @tr("Настройки, профили и сочетания будут сброшены. Копия останется в папке приложения. Прошивка и раскладка не изменятся."); root.question = 1; } }
+                    }
+                }
+                if root.section == 1: VerticalLayout {
+                    padding: 25px;
+                    padding-top: 20px;
+                    padding-bottom: 21px;
+                    spacing: 10px;
+                    alignment: start;
+                    HorizontalLayout { height: 30px; Title { text: @tr("Заряд батареи"); horizontal-stretch: 1; } Words { text: root.battery-status == "" ? "—" : root.battery-status; } }
+                    Line { }
+                    Setting { text: @tr("Батарея в шапке"); Switch { label: @tr("Батарея в шапке"); on: root.energy.indicator; flipped(on) => { root.energy.indicator = on; root.power-changed(); } } }
+                    Setting { text: @tr("Заряд в подсказке трея"); Switch { label: @tr("Заряд в подсказке трея"); on: root.energy.tray; flipped(on) => { root.energy.tray = on; root.power-changed(); } } }
+                    Setting { text: @tr("Показывать зарядку"); Switch { label: @tr("Показывать зарядку"); on: root.energy.charging; flipped(on) => { root.energy.charging = on; root.power-changed(); } } }
+                    Setting { text: @tr("Опрос, сек."); Number { label: @tr("Опрос, сек."); lo: 10; unit: ""; value: root.energy.interval; edited(v) => { root.energy.interval = v; root.power-changed(); } } }
+                    Line { }
+                    Setting { text: @tr("Уведомления"); Switch { label: @tr("Уведомления"); on: root.energy.alerts; flipped(on) => { root.energy.alerts = on; root.power-changed(); } } }
+                    HorizontalLayout { Words { text: @tr("Пороги уведомлений"); horizontal-stretch: 1; } Muted { text: @tr("0% отключает порог"); } }
+                    HorizontalLayout {
+                        Number { space: 5px; label: (@tr("Порог") + " 1"); enabled: root.energy.alerts; value: root.energy.mark1; edited(v) => { root.energy.mark1 = v; root.power-changed(); } }
+                        Gap { }
+                        Number { space: 5px; label: (@tr("Порог") + " 2"); enabled: root.energy.alerts; value: root.energy.mark2; edited(v) => { root.energy.mark2 = v; root.power-changed(); } }
+                        Gap { }
+                        Number { space: 5px; label: (@tr("Порог") + " 3"); enabled: root.energy.alerts; value: root.energy.mark3; edited(v) => { root.energy.mark3 = v; root.power-changed(); } }
+                    }
+                    Line { }
+                    Setting { text: @tr("Экономия заряда"); Switch { label: @tr("Экономия заряда"); on: root.energy.save; flipped(on) => { root.energy.save = on; root.power-changed(); } } }
+                    Setting {
+                        text: @tr("Включать при");
+                        Slide { width: 202px; label: @tr("Включать при"); lo: 1; hi: 100; enabled: root.energy.save; value: root.energy.threshold; edited(v) => { root.energy.threshold = v; root.power-changed(); } }
+                        VerticalLayout { alignment: center; Number { label: @tr("Включать при"); lo: 1; enabled: root.energy.save; value: root.energy.threshold; edited(v) => { root.energy.threshold = v; root.power-changed(); } } }
+                    }
+                    Setting {
+                        text: @tr("Яркость анимаций с ПК");
+                        Slide { width: 202px; label: @tr("Яркость анимаций с ПК"); lo: 1; hi: 100; enabled: root.energy.save; value: root.energy.limit; edited(v) => { root.energy.limit = v; root.power-changed(); } }
+                        VerticalLayout { alignment: center; Number { label: @tr("Яркость анимаций с ПК"); lo: 1; enabled: root.energy.save; value: root.energy.limit; edited(v) => { root.energy.limit = v; root.power-changed(); } } }
+                    }
+                    Line { }
+                    Setting {
+                        text: @tr("Гасить без нажатий");
+                        Switch { label: @tr("Гасить без нажатий"); hint: @tr("Только без кабеля. Любая клавиша включает подсветку."); on: root.energy.rest; flipped(on) => { root.energy.rest = on; root.set-rest(); } }
+                    }
+                    Setting { text: @tr("Через, мин."); Number { label: @tr("Через, мин."); lo: 1; unit: ""; enabled: root.energy.rest; value: root.energy.rest-after; edited(v) => { root.energy.rest-after = v; root.set-rest(); } } }
+                }
+                if root.section == 2: VerticalLayout {
+                    padding: 25px;
+                    padding-top: 20px;
+                    padding-bottom: 21px;
+                    spacing: 12px;
+                    Title { height: 30px; text: @tr("Профили приложений"); }
+                    Line { }
+                    Setting { text: @tr("Приложение"); Push { kind: "tonal"; text: @tr("Выбрать EXE…"); clicked => { root.ask-program(); } } }
+                    Muted { height: 17px; text: @tr("Выбери EXE и профиль. Он включится вместе с приложением."); }
+                    Line { }
+                    if root.rules.length == 0: Muted { height: 25px; text: @tr("Нет привязанных приложений"); }
+                    if root.rules.length > 0: list := Flickable {
+                        vertical-stretch: 1;
+                        content-height: root.rules.length * 38px + 4px;
+                        for rule[i] in root.rules: HorizontalLayout {
+                            x: 0; y: 4px + i * 38px;
+                            width: list.width - 6px; height: 32px;
+                            spacing: 8px;
+                            Words { text: rule.app; overflow: elide; horizontal-stretch: 1; }
+                            VerticalLayout { alignment: center; Push { width: 236px; text: rule.profile; clicked => { root.choosing = rule.app; } } }
+                            VerticalLayout {
+                                alignment: center;
+                                Push {
+                                    width: 40px;
+                                    hint: @tr("Удалить привязку");
+                                    accessible-label: (@tr("Удалить привязку") + " · ") + rule.app;
+                                    clicked => { root.remove-rule(rule.app); }
+                                    Text { text: "\u{e74d}"; font-family: Look.icons; font-size: 13.5px; color: Look.sign; }
+                                }
+                            }
+                        }
+                    }
+                    if root.rules.length == 0: Rectangle { vertical-stretch: 1; }
+                }
+                if root.section == 3: VerticalLayout {
+                    padding: 25px;
+                    padding-top: 20px;
+                    padding-bottom: 21px;
+                    spacing: 12px;
+                    alignment: start;
+                    Title { height: 30px; text: @tr("Конфигурации"); }
+                    Line { }
+                    Setting { text: @tr("Профиль .rainy"); Push { text: @tr("Импорт"); clicked => { root.import-look(); } } Push { text: @tr("Экспорт"); clicked => { root.export-look(); } } }
+                    Muted { height: 17px; text: @tr("Раскраска, микс и раскладка в одном файле. Файл .rainy можно перетащить в окно программы."); }
+                    Line { }
+                    for name[i] in [@tr("Основной слой и Fn"), @tr("Горячие клавиши"), @tr("Макросы")]: VerticalLayout {
+                        spacing: 12px;
+                        Setting {
+                            text: name;
+                            Push { text: @tr("Импорт"); clicked => { if i == 0 { root.import-layout(); } else if i == 1 { root.import-shortcuts(); } else { root.import-macros(); } } }
+                            Push { text: @tr("Экспорт"); clicked => { if i == 0 { root.export-layout(); } else if i == 1 { root.export-shortcuts(); } else { root.export-macros(); } } }
+                        }
+                        Line { }
+                    }
+                    Muted { height: 17px; text: @tr("Профили для сочетаний перенеси отдельно через «Раскраску»."); }
+                    Line { }
+                    Setting { text: "Rainy Studio  /  JSON"; Push { kind: "tonal"; text: @tr("Экспорт всех настроек"); clicked => { root.export-all(); } } }
+                }
+                if root.section == 4: FirmwareSection { }
+                if root.section == 5: DeviceSection { width: 100%; height: 100%; caps: root.caps; presses: root.presses; assistant => { root.go(6); } }
+                if root.section == 6: UpdateSection { width: 100%; height: 100%; }
+            }
+        }
+    }
+
+    // -- the lower edge ------------------------------------------------------------
+    HorizontalLayout {
+        x: 12px; y: root.height - 8px - self.height;
+        width: root.width - 24px; height: root.page == 1 ? 34px : 16px;
+        spacing: 14px;
+        Muted { text: root.status; overflow: elide; horizontal-stretch: 1; }
+        if root.page == 1: VerticalLayout { alignment: center; Push { text: @tr("Штатные эффекты"); hint: @tr("Вернуть эффекты клавиатуры"); clicked => { root.own-light(); } } }
+        if root.page == 1: Push { kind: "primary"; text: @tr("Применить"); hint: @tr("Применить   Ctrl+Enter"); clicked => { root.apply(); } }
+    }
+
+    // -- windows over the page --------------------------------------------------------
+    if root.menu != "": Menu {
+        pictures: root.menu == "palettes";
+        x-wanted: root.menu-x; y-wanted: root.menu-y;
+        least: root.menu == "startup" || root.menu == "language" ? 285px : root.menu == "effect" || root.menu == "zone" || root.menu == "blend" ? 182px : 0px;
+        most: root.menu == "effect" ? 354px : 100000px;
+        current: root.menu == "language" ? root.language : root.menu == "effect" ? root.layer-effect-number : root.menu == "zone" ? root.zone : root.menu == "blend" ? root.blend : -1;
+        closed => { root.menu = ""; root.sub = -1; }
+        over(i, x, y) => {
+            root.sub-x = x - 4px;
+            root.sub-y = y - 7px;
+            root.sub = (root.menu == "add" && i > 0) || (root.menu == "mixes" && root.mix-menu[i].more) ? i : -1;
+        }
+        entries: root.menu == "accent" ? [
+            { text: root.seeds[0].name, mark: root.seeds[0].chosen ? 2 : 1, stops: [root.seeds[0].colour] },
+            { text: root.seeds[1].name, mark: root.seeds[1].chosen ? 2 : 1, stops: [root.seeds[1].colour] },
+            { text: root.seeds[2].name, mark: root.seeds[2].chosen ? 2 : 1, stops: [root.seeds[2].colour] },
+            { text: root.seeds[3].name, mark: root.seeds[3].chosen ? 2 : 1, stops: [root.seeds[3].colour] },
+            { text: root.seeds[4].name, mark: root.seeds[4].chosen ? 2 : 1, stops: [root.seeds[4].colour] },
+            { text: root.seeds[5].name, mark: root.seeds[5].chosen ? 2 : 1, stops: [root.seeds[5].colour] },
+            { text: @tr("Как подсветка клавиатуры"), line: true, mark: root.accent-follows ? 2 : 1 },
+            { text: @tr("Свой цвет…"), mark: 1 },
+            { text: @tr("Тёмная"), line: true, mark: root.look == 0 ? 2 : 1 },
+            { text: @tr("Светлая"), mark: root.look == 1 ? 2 : 1 },
+            { text: @tr("Как в Windows"), mark: root.look == 2 ? 2 : 1 },
+        ] : root.menu == "profiles" ? [
+            { text: @tr("Импорт из JSON…") }, { text: @tr("Экспорт в JSON…") },
+            { text: @tr("Импорт  .rainy…"), line: true }, { text: @tr("Экспорт  .rainy…") },
+            { text: (@tr("Удалить профиль") + "…"), line: true },
+        ] : root.menu == "add" ? root.group-menu : root.menu == "mixes" ? root.mix-menu : root.menu == "effect" ? root.effect-menu
+        : root.menu == "zone" ? [{ text: root.zone-names[0] }, { text: root.zone-names[1] }, { text: root.zone-names[2] }, { text: root.zone-names[3] }, { text: root.zone-names[4] }, { text: (@tr("Свои клавиши") + " (") + root.zone-count + ")" }]
+        : root.menu == "blend" ? [{ text: root.blend-names[0] }, { text: root.blend-names[1] }, { text: root.blend-names[2] }, { text: root.blend-names[3] }, { text: root.blend-names[4] }]
+        : root.menu == "palettes" ? root.palette-menu : root.menu == "delete" ? root.delete-menu
+        : root.menu == "language" ? [{ text: root.languages[0] }, { text: root.languages[1] }, { text: root.languages[2] }, { text: root.languages[3] }, { text: root.languages[4] }, { text: root.languages[5] }, { text: root.languages[6] }, { text: root.languages[7] }]
+        : root.menu == "startup" ? [{ text: @tr("Не запускать") }, { text: @tr("Открывать главное окно") }, { text: @tr("Запускать в трее") }]
+        : [{ text: root.languages[root.language] }];
+        chosen(i) => {
+            let which = root.menu;
+            root.menu = "";
+            root.sub = -1;
+            if which == "add" { root.add-layer(-1, 0); }
+            if which == "effect" { root.set-layer-effect(i); }
+            if which == "zone" { root.set-zone(i); }
+            if which == "blend" { root.set-blend(i); }
+            if which == "mixes" { if i == 0 { root.open-gallery(); } else { root.load-mix(i - 1); } }
+            if which == "accent" {
+                if i < 6 { root.set-accent(root.seeds[i].colour); }
+                if i == 6 { root.follow-accent(true); }
+                if i == 7 { root.pick(10, root.own-accent); }
+                if i > 7 { root.set-look(i - 8); }
+            }
+            if which == "palettes" { root.take-palette(i); }
+            if which == "delete" {
+                root.question-about = i;
+                root.question-text = (@tr("Удалить") + " «") + root.delete-menu[i].text + "»?";
+                root.question = 2;
+            }
+            if which == "startup" { root.set-startup(i); }
+            if which == "language" { root.set-language(i); }
+            if which == "profiles" {
+                if i == 0 { root.import-colours(); }
+                if i == 1 { root.export-colours(); }
+                if i == 2 { root.import-look(); }
+                if i == 3 { root.export-look(); }
+                if i == 4 && root.delete-menu.length > 0 { root.menu = "delete"; }
+            }
+        }
+    }
+    if root.menu != "" && root.sub >= 0: Menu {
+        second: true;
+        x-wanted: root.sub-x; y-wanted: root.sub-y;
+        entries: root.menu == "add" ? root.effect-groups[root.sub - 1].entries : root.own-mixes;
+        chosen(i) => {
+            let which = root.menu;
+            let line = root.sub;
+            root.menu = "";
+            root.sub = -1;
+            if which == "add" { root.add-layer(line - 1, i); }
+            if which == "mixes" { root.question-about = i; root.question-text = (@tr("Удалить") + "?"); root.question = 5; }
+        }
+    }
+    colours := Dialog {
+        visible: root.picked >= 0;
+        heading: root.picked == 10 ? @tr("Цвет акцента") : root.picked == 11 ? @tr("Цвет клавиш") : @tr("Цвет эффекта");
+        wide: 340px;
+        closed => { root.picked = -1; }
+        mixer := Mixer { height: 240px; edited => { code.text = root.hex(self.colour); } }
+        HorizontalLayout {
+            spacing: 8px;
+            code := Field { horizontal-stretch: 1; label: "HEX"; edited(text) => { if root.known(text) { mixer.show(root.parse(text)); } } }
+            Rectangle { width: 40px; border-radius: 8px; background: mixer.colour; border-width: 1px; border-color: Look.outline; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Gap { }
+            Push { height: 34px; text: @tr("Отмена"); clicked => { root.picked = -1; } }
+            Push {
+                kind: "primary"; text: @tr("ОК");
+                clicked => {
+                    if root.picked < 10 { root.recolour(root.picked, mixer.colour); }
+                    if root.picked == 10 { root.set-accent(mixer.colour); }
+                    if root.picked == 11 { root.paint-ink(mixer.colour); }
+                    root.picked = -1;
+                }
+            }
+        }
+    }
+    if root.naming: Dialog {
+        heading: @tr("Сохранить профиль");
+        closed => { root.naming = false; }
+        Muted { text: @tr("Название профиля"); }
+        called := Field { label: @tr("Название профиля"); init => { self.take-focus(); } }
+        HorizontalLayout {
+            spacing: 8px;
+            Gap { }
+            Push { height: 34px; text: @tr("Отмена"); clicked => { root.naming = false; } }
+            Push { kind: "primary"; text: @tr("ОК"); clicked => { root.naming = false; root.save-profile(called.text); } }
+        }
+    }
+    if root.parts-open > 0: Dialog {
+        heading: @tr("Профиль .rainy");
+        wide: 420px;
+        closed => { root.parts-open = 0; }
+        parts-title := Field { label: @tr("Название профиля"); hint: @tr("Название профиля"); text: root.parts-name; init => { self.take-focus(); } }
+        Muted { text: root.parts-open == 1 ? @tr("Что сохранить в файл?") : @tr("Что взять из файла?"); }
+        for part[i] in root.parts: HorizontalLayout {
+            alignment: LayoutAlignment.start;
+            Switch { text: part.label; hint: part.id != 2 ? "" : root.parts-open == 1 ? @tr("Программа прочитает её из клавиатуры") : @tr("Перед записью программа покажет изменения"); on: part.on; flipped(on) => { root.parts[i].on = on; } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Gap { }
+            Push { height: 34px; text: @tr("Отмена"); clicked => { root.parts-open = 0; } }
+            Push {
+                kind: "primary";
+                text: root.parts-open == 1 ? @tr("Экспорт") : @tr("Импорт");
+                enabled: parts-title.text != "" && ((root.parts.length > 0 && root.parts[0].on) || (root.parts.length > 1 && root.parts[1].on) || (root.parts.length > 2 && root.parts[2].on));
+                clicked => { root.parts-open = 0; root.trade(parts-title.text); }
+            }
+        }
+    }
+    if root.naming-mix: Dialog {
+        heading: @tr("Сохранить микс");
+        closed => { root.naming-mix = false; }
+        Muted { text: @tr("Название профиля"); }
+        mix-name := Field { label: @tr("Название профиля"); init => { self.take-focus(); } }
+        HorizontalLayout {
+            spacing: 8px;
+            Gap { }
+            Push { height: 34px; text: @tr("Отмена"); clicked => { root.naming-mix = false; } }
+            Push { kind: "primary"; text: @tr("ОК"); clicked => { root.naming-mix = false; root.save-mix(mix-name.text); } }
+        }
+    }
+    if root.gallery: Dialog {
+        heading: @tr("Готовые композиции");
+        wide: 730px;
+        closed => { root.gallery = false; }
+        Rectangle {
+            height: 3 * 88px - 10px;
+            for mix[i] in root.ready-mixes: Thumb {
+                x: mod(i, 5) * 140px;
+                y: floor(i / 5) * 88px;
+                name: mix.name; picture: mix.picture;
+                clicked => { root.gallery = false; root.take-ready(i); }
+            }
+        }
+    }
+    if root.storage: Dialog {
+        heading: @tr("Миксы в клавиатуре");
+        wide: 560px;
+        closed => { root.storage = false; }
+        Muted { text: root.storage-note; wrap: word-wrap; }
+        for place[i] in root.places: Rectangle {
+            height: 45px;
+            border-radius: 14px;
+            background: Look.low;
+            HorizontalLayout {
+                padding: 7px;
+                padding-left: 14px;
+                padding-right: 10px;
+                spacing: 6px;
+                Words { text: i + 1; }
+                Words { text: !root.places-known ? "" : place.filled ? place.name : @tr("Пусто"); overflow: elide; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Push { text: root.places-known && place.chosen ? @tr("Остановить") : @tr("Играть"); enabled: root.places-known && (place.whole || place.chosen); clicked => { root.play-place(i); } } }
+                VerticalLayout { alignment: center; Push { text: @tr("Открыть"); hint: @tr("Открыть в конструкторе"); enabled: root.places-known && place.whole; clicked => { root.storage = false; root.open-place(i); } } }
+                VerticalLayout { alignment: center; Push { text: @tr("Записать"); hint: @tr("Записать текущий микс сюда"); enabled: root.places-known; clicked => { root.store-place(i); } } }
+            }
+        }
+        HorizontalLayout {
+            Push { kind: "tonal"; text: @tr("Назначить Fn + 1…5"); enabled: root.places-known; clicked => { root.assign-keys(); } }
+            Gap { }
+            VerticalLayout { alignment: center; Push { text: @tr("Закрыть"); clicked => { root.storage = false; } } }
+        }
+    }
+    if root.page == 3: MacroWindows { width: 100%; height: 100%; }
+    if root.page == 4: ShortcutWindows { width: 100%; height: 100%; }
+    if root.question > 0: Dialog {
+        heading: ["", @tr("Сбросить приложение"), @tr("Удалить профиль"), @tr("Профиль"), @tr("Сохранить микс"), @tr("Мои миксы"), @tr("Миксы в клавиатуре"), @tr("Записать в клавиатуру"), @tr("Системная клавиша"), @tr("Раскладка"), @tr("Импорт"), @tr("Удалить макрос"), @tr("Системная клавиша"), @tr("Установить"), @tr("Установить")][root.question];
+        closed => { root.question = 0; }
+        property <bool> all-lines;
+        Words { text: root.question-text; wrap: word-wrap; }
+        if root.question == 10 && self.all-lines: Rectangle {
+            height: 200px;
+            background: Look.low;
+            border-radius: 10px;
+            clip: true;
+            lines := Flickable {
+                interactive: false;
+                content-height: written.preferred-height;
+                written := VerticalLayout {
+                    x: 0; y: 0;
+                    padding: 10px;
+                    spacing: 4px;
+                    for line in root.import-lines: Muted { text: line; }
+                }
+            }
+            if lines.content-height > parent.height: Bar {
+                x: parent.width - 8px; y: 4px;
+                width: 6px; height: parent.height - 8px;
+                all: lines.content-height;
+                seen: parent.height;
+                at: -lines.content-y;
+                moved(to) => { lines.content-y = -to; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if root.question == 10 && root.import-lines.length > 5: Push { height: 34px; text: all-lines ? @tr("Скрыть подробности") : @tr("Показать подробности"); clicked => { all-lines = !all-lines; } }
+            Gap { }
+            Push { height: 34px; text: root.question == 1 || root.question == 10 || root.question > 12 ? @tr("Отмена") : @tr("Нет"); clicked => { root.question = 0; } }
+            Push {
+                kind: "primary";
+                text: root.question == 1 ? @tr("Сбросить приложение") : root.question == 10 ? @tr("Записать в клавиатуру") : root.question > 12 ? @tr("Установить") : @tr("Да");
+                clicked => {
+                    let which = root.question;
+                    root.question = 0;
+                    if which == 1 { root.reset-program(); }
+                    if which == 2 { root.remove-profile(root.question-about); }
+                    if which == 3 { root.replace-profile(); }
+                    if which > 3 { root.agreed(which, root.question-about); }
+                }
+            }
+        }
+    }
+    if root.notice != "": Dialog {
+        heading: root.notice-title;
+        closed => { root.notice = ""; }
+        Words { text: root.notice; wrap: word-wrap; }
+        HorizontalLayout { Gap { } Push { kind: "primary"; text: @tr("ОК"); clicked => { root.notice = ""; } } }
+    }
+    if root.choosing != "": Dialog {
+        heading: root.choosing;
+        closed => { root.choosing = ""; }
+        Muted { text: @tr("Профиль"); }
+        EffectList {
+            height: 336px;
+            rows: root.looks;
+            current: -2;
+            choose(id) => { root.set-rule(root.choosing, id); root.choosing = ""; }
+        }
+        HorizontalLayout { Gap { } Push { height: 34px; text: @tr("Отмена"); clicked => { root.choosing = ""; } } }
+    }
+    // Nothing may be pressed while the firmware is being written.
+    if Machine.busy: TouchArea { scroll-event(e) => { accept } }
+    if Hint.text != "": Rectangle {
+        x: min(Hint.x + 2px, root.width - self.width - 4px);
+        y: Hint.y + 22px + self.height > root.height ? Hint.y - self.height - 4px : Hint.y + 22px;
+        width: tip.preferred-width + 20px;
+        height: tip.preferred-height + 14px;
+        background: Look.high;
+        border-width: 1px;
+        border-color: Look.line;
+        tip := Text { text: Hint.text; font-size: 13px; color: Look.ink; }
+    }
+}

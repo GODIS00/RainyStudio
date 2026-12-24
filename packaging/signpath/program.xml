@@ -9,8 +9,5 @@
     <pe-file path="RainyStudio.exe" product-name="Rainy Studio" product-version="${version}">
       <authenticode-sign />
     </pe-file>
-    <pe-file path="RainyStudio/RainyStudio.exe" product-name="Rainy Studio" product-version="${version}">
-      <authenticode-sign />
-    </pe-file>
   </zip-file>
 </artifact-configuration>

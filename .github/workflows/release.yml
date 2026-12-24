@@ -28,17 +28,23 @@ jobs:
         with:
           python-version: '3.14'
 
+      - name: Rust and MinGW
+        run: |
+          $bin = @("C:\mingw64\bin", "C:\msys64\mingw64\bin", "C:\msys64\ucrt64\bin") | Where-Object { (Test-Path "$_\gcc.exe") -and (Test-Path "$_\windres.exe") } | Select-Object -First 1
+          if (!$bin) { throw "Missing MinGW" }
+          $bin >> $env:GITHUB_PATH
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component clippy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup override set stable-x86_64-pc-windows-gnu
+
       - name: Version
         run: |
-          $version = python -c "import sys; sys.path.insert(0, 'src'); from version import VERSION; print(VERSION)"
+          $version = python -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['package']['version'])"
           if ($LASTEXITCODE -ne 0 -or !$version) { throw "Cannot read version" }
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "The tag $env:GITHUB_REF_NAME does not match version $version"
           }
           "VERSION=$version" >> $env:GITHUB_ENV
-
-      - name: Python packages
-        run: python -m pip install --disable-pip-version-check -r packaging/requirements-dev.txt
 
       - name: Inno Setup
         run: |
@@ -53,15 +59,16 @@ jobs:
           if (!(Test-Path "$folder\ISCC.exe")) { throw "Inno compiler missing" }
           "ISCC=$folder\ISCC.exe" >> $env:GITHUB_ENV
 
-      # Those that need Wobkey's image are skipped: it is not ours to keep here.
       - name: Tests
-        run: python -m unittest
-        env:
-          LOCALAPPDATA: ${{ runner.temp }}
-          QT_QPA_PLATFORM: offscreen
-
+        run: cargo test --locked
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Build the program
-        run: python packaging/release.py build
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist
+          Copy-Item target/release/rainy-studio.exe dist/RainyStudio.exe
 
       - name: Upload the program
         id: program
@@ -71,7 +78,6 @@ jobs:
           name: program-unsigned
           path: |
             dist/RainyStudio.exe
-            dist/RainyStudio/RainyStudio.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -94,7 +100,7 @@ jobs:
       - name: Take the signed program
         if: env.SIGN == 'true'
         run: |
-          foreach ($name in 'RainyStudio.exe', 'RainyStudio\RainyStudio.exe') {
+          foreach ($name in 'RainyStudio.exe') {
             $state = (Get-AuthenticodeSignature "signed\program\$name").Status
             if ($state -ne 'Valid') { throw "$name, signature: $state" }
             Copy-Item "signed\program\$name" "dist\$name" -Force
