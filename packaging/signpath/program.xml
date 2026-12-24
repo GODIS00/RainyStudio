@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "program": what may be signed in the artifact of
+     .github/workflows/release.yml. A copy of the one entered on signpath.io. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="RainyStudio.exe" product-name="Rainy Studio" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="RainyStudio/RainyStudio.exe" product-name="Rainy Studio" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
