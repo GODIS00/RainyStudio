@@ -8,8 +8,6 @@
 
 [Website](https://rainy.godisko.fun/) · [User guide](https://rainy.godisko.fun/guide/) · [Code signing](docs/CODE-SIGNING.md)
 
-[<img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" width="160">](https://slint.dev/)
-
 ![A rainbow wave flows across a Rainy75 Pro as keypresses send ripples of light across the keys](docs/img/lighting.gif)
 
 [Try the interactive keyboard](https://rainy.godisko.fun/)

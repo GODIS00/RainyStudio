@@ -8,8 +8,6 @@
 
 [Сайт](https://rainy.godisko.fun/ru/) · [Руководство](https://rainy.godisko.fun/ru/guide/) · [Подпись кода](CODE-SIGNING.md)
 
-[<img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" width="160">](https://slint.dev/)
-
 ![Радужная волна на Rainy75 Pro и световые круги от нажатий клавиш](img/lighting.gif)
 
 [Попробовать интерактивную клавиатуру](https://rainy.godisko.fun/ru/)
